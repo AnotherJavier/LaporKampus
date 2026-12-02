@@ -9,7 +9,8 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-lapor}
       POSTGRES_DB: ${DB_NAME:-lapor_kampus}
     ports:
-      - "5433:5432"
+      # DB_PORT dipakai bersama oleh host app dan port publikasi container.
+      - "${DB_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -17,12 +18,13 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
 
   mongo:
     image: mongo:9.0
     container_name: lapor-kampus-mongo
     ports:
-      - "27018:27017"
+      - "${MONGO_PORT:-27018}:27017"
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -31,13 +33,14 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
     container_name: lapor-kampus-redis
     command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "6380:6379"
+      - "${REDIS_PORT:-6380}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -45,6 +48,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
 
   # Profil "app" menjalankan aplikasi di dalam Docker. Default `make up`
   # hanya menyalakan infrastruktur agar kode dapat dijalankan dari host.
@@ -59,12 +63,14 @@ services:
     env_file: .env
     environment:
       APP_ROLE: api
+      APP_PORT: ${APP_PORT:-3000}
       DB_HOST: postgres
       DB_PORT: 5432
       MONGO_URI: mongodb://mongo:27017
       REDIS_ADDR: redis:6379
     ports:
-      - "3000:3000"
+      # Port host dan port di dalam container harus sama dengan APP_PORT.
+      - "${APP_PORT:-3000}:${APP_PORT:-3000}"
     depends_on:
       postgres:
         condition: service_healthy

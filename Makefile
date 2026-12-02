@@ -118,7 +118,7 @@ migrate-create: ## Buat pasangan migrasi: make migrate-create NAME=nama
 	$(MIGRATE_RUN) create -ext sql -dir "$(MIGRATE_DIR)" -seq $(NAME)
 
 # ── Docker ──────────────────────────────────────────────────────────────────
-.PHONY: docker-build app-up app-down
+.PHONY: docker-build app-up app-down status restart backup-db reset-db
 docker-build: ## Build image aplikasi
 	docker build -t $(APP):$(VERSION) .
 
@@ -127,6 +127,22 @@ app-up: ## Nyalakan infra + api + worker dalam Docker
 
 app-down: ## Matikan termasuk api + worker
 	docker compose --profile app down
+
+status: ## Status container beserta health
+	docker compose ps
+
+restart: ## Restart container yang sedang berjalan
+	docker compose restart
+
+backup-db: ## Backup PostgreSQL ke ./backups
+	@mkdir -p backups
+	docker compose exec -T postgres pg_dump -U "$(DB_USER)" "$(DB_NAME)" > "backups/lapor_$$(date +%Y%m%d_%H%M%S).sql"
+	@ls -lh backups | tail -1
+
+reset-db: ## Hapus seluruh volume database (wajib: CONFIRM=1)
+	@test "$(CONFIRM)" = "1" || (echo "Perintah ini menghapus data. Jalankan: make reset-db CONFIRM=1"; exit 1)
+	docker compose down -v
+	docker compose up -d
 
 # ── Kebersihan ──────────────────────────────────────────────────────────────
 .PHONY: clean
