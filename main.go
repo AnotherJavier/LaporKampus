@@ -13,6 +13,7 @@ import (
 
 	"github.com/vyerru/lapor-kampus/config"
 	"github.com/vyerru/lapor-kampus/database"
+	"github.com/vyerru/lapor-kampus/route"
 )
 
 func main() {
@@ -34,8 +35,9 @@ func main() {
 	defer stop()
 
 	var app *fiber.App
+	var closeAPI func()
 	if runAPI {
-		app = startAPI(logger)
+		app, closeAPI = startAPI(ctx, logger)
 		if app == nil {
 			os.Exit(1)
 		}
@@ -45,6 +47,9 @@ func main() {
 	if runWorker {
 		stopWorker = startWorker(logger)
 		if stopWorker == nil {
+			if closeAPI != nil {
+				closeAPI()
+			}
 			os.Exit(1)
 		}
 	}
@@ -55,7 +60,8 @@ func main() {
 		slog.String("commit", config.Commit))
 	<-ctx.Done()
 
-	// Urutan berhenti: pintu masuk (HTTP) ditutup lebih dulu, baru worker.
+	// Urutan berhenti: pintu masuk (HTTP) ditutup lebih dulu, baru worker,
+	// lalu dependency database dilepas.
 	if app != nil {
 		if err := app.ShutdownWithTimeout(10 * time.Second); err != nil {
 			logger.Error("shutdown HTTP tidak rapi", slog.String("error", err.Error()))
@@ -64,32 +70,47 @@ func main() {
 	if stopWorker != nil {
 		stopWorker()
 	}
+	if closeAPI != nil {
+		closeAPI()
+	}
 	logger.Info("aplikasi berhenti dengan rapi")
 }
 
-// startAPI menyiapkan connection pool (PostgreSQL + MongoDB) lalu menyalakan
-// server Fiber. Route & middleware adalah tanggung jawab modul lain yang belum
-// digabung ke repository ini.
-func startAPI(logger *slog.Logger) *fiber.App {
-	pool, err := database.NewPool(context.Background())
+// startAPI menyiapkan dependency, merakit aplikasi lewat config.NewApp, lalu
+// menyalakan server Fiber. Cleanup dikembalikan ke main agar pool dan Mongo
+// tidak ditutup saat server masih berjalan.
+func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
+	pool, err := database.NewPool(ctx)
 	if err != nil {
 		logger.Error("gagal terhubung ke PostgreSQL", slog.String("error", err.Error()))
-		return nil
+		return nil, nil
 	}
-	defer pool.Close()
 
-	mongoClient, err := database.NewMongoClient(context.Background())
+	mongoClient, err := database.NewMongoClient(ctx)
 	if err != nil {
+		pool.Close()
 		logger.Error("gagal terhubung ke MongoDB", slog.String("error", err.Error()))
-		return nil
+		return nil, nil
 	}
-	defer func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = mongoClient.Disconnect(ctx)
-	}()
 
-	app := config.NewApp(logger)
+	closeDeps := func() {
+		pool.Close()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := mongoClient.Disconnect(shutdownCtx); err != nil {
+			logger.Warn("gagal memutus MongoDB", slog.String("error", err.Error()))
+		}
+	}
+
+	deps := route.Dependencies{
+		Pool:    pool,
+		Mongo:   mongoClient,
+		AppName: config.GetEnv("APP_NAME", "LaporKampus"),
+		Env:     config.GetEnv("APP_ENV", "development"),
+		Version: config.Version,
+		Commit:  config.Commit,
+	}
+	app := config.NewApp(logger, deps)
 
 	port := config.GetEnv("APP_PORT", "3000")
 	go func() {
@@ -100,9 +121,5 @@ func startAPI(logger *slog.Logger) *fiber.App {
 	}()
 	logger.Info("HTTP berjalan", slog.String("port", port))
 
-	// TODO: sambungkan pool & mongoClient ke handler setelah route/middleware tersedia
-	_ = pool
-	_ = mongoClient
-
-	return app
+	return app, closeDeps
 }
