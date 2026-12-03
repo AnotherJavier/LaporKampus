@@ -127,6 +127,8 @@ worker.go        server Asynq
 ```
 
 Detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Alur kerja tim dan ritual Docker: [docs/WORKFLOW.md](docs/WORKFLOW.md).
+Kebutuhan produk dan aturan kontribusi: [docs/PRD.md](docs/PRD.md).
 
 ## Health & graceful shutdown
 

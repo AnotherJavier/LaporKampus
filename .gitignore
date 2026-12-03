@@ -10,6 +10,13 @@
 dist/
 *.exe
 
+# compose override lokal & backup database
+docker-compose.override.yml
+docker-compose.override.yaml
+compose.override.yml
+compose.override.yaml
+/backups/
+
 # test & coverage
 coverage.out
 coverage.html
