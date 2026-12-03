@@ -44,9 +44,13 @@ func RequestLogger(logger *slog.Logger) fiber.Handler {
 		status := c.Response().StatusCode()
 		if err != nil {
 			var appErr *helper.AppError
-			if errors.As(err, &appErr) {
+			var fiberErr *fiber.Error
+			switch {
+			case errors.As(err, &appErr):
 				status = appErr.Status
-			} else {
+			case errors.As(err, &fiberErr):
+				status = fiberErr.Code
+			default:
 				status = fiber.StatusInternalServerError
 			}
 		}
