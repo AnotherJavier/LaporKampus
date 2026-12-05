@@ -20,6 +20,7 @@ type Dependencies struct {
 	Mongo       *mongo.Client
 	JWT         *helper.JWTManager
 	Permissions *helper.PermissionSet
+	Auth        AuthHandler
 
 	AppName string
 	Env     string
@@ -33,9 +34,10 @@ func Register(app *fiber.App, deps Dependencies) {
 	api.Get("/health", healthCheck(deps))
 	api.Get("/readyz", readinessCheck(deps))
 
+	registerAuth(api, deps)
+
 	// Titik tumbuh endpoint berikutnya:
-	//   auth      := api.Group("/auth", middleware.RequireJSON)
-	//   students  := api.Group("/students", middleware.RequireJSON, middleware.RequireAuth(deps.JWT))
+	//   students := api.Group("/students", middleware.RequireJSON, middleware.RequireAuth(deps.JWT))
 }
 
 // healthCheck hanya menjawab "proses ini hidup" — tidak menyentuh dependency.
