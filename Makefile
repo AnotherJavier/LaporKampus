@@ -74,9 +74,12 @@ build: ## Build binary ke ./bin
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(APP) .
 
 # ── Kualitas ────────────────────────────────────────────────────────────────
-.PHONY: test test-race cover lint vet fmt vuln tidy
+.PHONY: test test-race cover lint vet fmt vuln tidy test-integration
 test: ## Unit test
 	go test ./... -count=1
+
+test-integration: ## Uji integrasi (build tag integration)
+	go test -tags=integration ./tests/integration/... -count=1
 
 test-race: ## Unit test dengan race detector
 	go test ./... -count=1 -race -shuffle=on
