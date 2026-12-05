@@ -58,6 +58,34 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+func TestReadyz(t *testing.T) {
+	app := newTestApp()
+
+	resp, err := app.Test(newRequest(http.MethodGet, "/api/v1/readyz", ""), -1)
+	if err != nil {
+		t.Fatalf("request gagal: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, ingin %d", resp.StatusCode, http.StatusOK)
+	}
+
+	var body struct {
+		Success bool           `json:"success"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("body bukan JSON: %v", err)
+	}
+	if !body.Success {
+		t.Fatal("success harus true")
+	}
+	if body.Data["postgres"] != false || body.Data["mongodb"] != false {
+		t.Fatalf("dependency nil harus dilaporkan false: %v", body.Data)
+	}
+}
+
 func TestUnknownRouteReturnsEnvelope(t *testing.T) {
 	app := newTestApp()
 
@@ -69,6 +97,9 @@ func TestUnknownRouteReturnsEnvelope(t *testing.T) {
 
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, ingin %d", resp.StatusCode, http.StatusNotFound)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.Contains(ct, "application/json") {
+		t.Fatalf("Content-Type = %q, ingin mengandung application/json", ct)
 	}
 
 	var body model.ErrorResponse
@@ -83,6 +114,9 @@ func TestUnknownRouteReturnsEnvelope(t *testing.T) {
 	}
 	if body.RequestID == "" {
 		t.Fatal("request_id harus terisi")
+	}
+	if gotHeader := resp.Header.Get("X-Request-Id"); body.RequestID != gotHeader {
+		t.Fatalf("request_id body %q beda dengan header %q", body.RequestID, gotHeader)
 	}
 }
 
