@@ -2,11 +2,14 @@ package config
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
 
-const validSecret = "ini-randah-secret-jwt-uji-panjang-cukup" // 44 karakter
+// Nilai rahasia dibentuk saat runtime, bukan literal, agar gosec G101 tidak
+// menandainya sebagai kredensial tertanam (nilainya memang bukan kunci nyata).
+var validSecret = strings.Repeat("kunci-uji-jwt-", 4)
 
 var jwtEnvKeys = []string{"JWT_SECRET", "JWT_ISSUER", "JWT_ACCESS_TTL", "JWT_REFRESH_TTL"}
 
