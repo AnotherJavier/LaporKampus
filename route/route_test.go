@@ -7,7 +7,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 
@@ -18,13 +20,16 @@ import (
 )
 
 func newTestApp() *fiber.App {
+	return newTestAppWith(route.Dependencies{})
+}
+
+func newTestAppWith(deps route.Dependencies) *fiber.App {
+	deps.AppName = "LaporKampus"
+	deps.Env = "test"
+	deps.Version = "1.2.3"
+	deps.Commit = "abc1234"
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return config.NewApp(logger, route.Dependencies{
-		AppName: "LaporKampus",
-		Env:     "test",
-		Version: "1.2.3",
-		Commit:  "abc1234",
-	})
+	return config.NewApp(logger, deps)
 }
 
 func TestHealthContract(t *testing.T) {
@@ -174,5 +179,234 @@ func TestCORSPreflight(t *testing.T) {
 	}
 	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != origin {
 		t.Fatalf("Access-Control-Allow-Origin = %q, ingin %q", got, origin)
+	}
+}
+
+// fakeAuthHandler memenuhi route.AuthHandler sehingga kontrak route bisa
+// diuji tanpa repository, service, atau database.
+type fakeAuthHandler struct{}
+
+func (fakeAuthHandler) Register(c *fiber.Ctx) error {
+	return helper.Success(c, fiber.StatusCreated, "register dipanggil", nil)
+}
+
+func (fakeAuthHandler) Login(c *fiber.Ctx) error {
+	return helper.Success(c, fiber.StatusOK, "login dipanggil", nil)
+}
+
+func (fakeAuthHandler) Refresh(c *fiber.Ctx) error {
+	return helper.Success(c, fiber.StatusOK, "refresh dipanggil", nil)
+}
+
+func (fakeAuthHandler) Logout(c *fiber.Ctx) error {
+	return helper.Success(c, fiber.StatusOK, "logout dipanggil", nil)
+}
+
+func (fakeAuthHandler) Me(c *fiber.Ctx) error {
+	user, ok := helper.CurrentUser(c)
+	if !ok {
+		return helper.Unauthorized("belum terautentikasi")
+	}
+	return helper.Success(c, fiber.StatusOK, "me dipanggil", user)
+}
+
+func newAuthTestApp(t *testing.T) (*fiber.App, string) {
+	t.Helper()
+	jwt := helper.NewJWTManager("rahasia-tes-yang-cukup-panjang-32", "lapor-kampus", 15*time.Minute)
+	access, err := jwt.GenerateAccess(7, "budi", "mahasiswa")
+	if err != nil {
+		t.Fatalf("gagal membuat access token: %v", err)
+	}
+	return newTestAppWith(route.Dependencies{JWT: jwt, Auth: fakeAuthHandler{}}), access
+}
+
+func TestAuthTidakAktifTanpaHandler(t *testing.T) {
+	app := newTestApp()
+
+	resp, err := app.Test(httptest.NewRequestWithContext(
+		context.Background(), http.MethodPost, "/api/v1/auth/register", nil), -1)
+	if err != nil {
+		t.Fatalf("request gagal: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d, ingin %d", resp.StatusCode, http.StatusNotFound)
+	}
+}
+
+func TestAuthRouteContract(t *testing.T) {
+	app, access := newAuthTestApp(t)
+
+	cases := []struct {
+		name        string
+		method      string
+		path        string
+		body        string
+		token       string
+		wantStatus  int
+		wantMessage string
+	}{
+		{"register", http.MethodPost, "/api/v1/auth/register",
+			`{"username":"budi","email":"budi@example.com","password":"Rahasia#123"}`,
+			"", http.StatusCreated, "register dipanggil"},
+		{"login", http.MethodPost, "/api/v1/auth/login",
+			`{"username":"budi","password":"Rahasia#123"}`,
+			"", http.StatusOK, "login dipanggil"},
+		{"refresh", http.MethodPost, "/api/v1/auth/refresh",
+			`{"refresh_token":"token-refresh"}`, "", http.StatusOK, "refresh dipanggil"},
+		{"logout", http.MethodPost, "/api/v1/auth/logout",
+			"", access, http.StatusOK, "logout dipanggil"},
+		{"me", http.MethodGet, "/api/v1/auth/me",
+			"", access, http.StatusOK, "me dipanggil"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var body io.Reader
+			if tc.body != "" {
+				body = strings.NewReader(tc.body)
+			}
+			req := httptest.NewRequestWithContext(
+				context.Background(), tc.method, tc.path, body)
+			if tc.body != "" {
+				req.Header.Set("Content-Type", "application/json")
+			}
+			if tc.token != "" {
+				req.Header.Set("Authorization", "Bearer "+tc.token)
+			}
+
+			resp, err := app.Test(req, -1)
+			if err != nil {
+				t.Fatalf("request gagal: %v", err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+
+			if resp.StatusCode != tc.wantStatus {
+				t.Fatalf("status = %d, ingin %d", resp.StatusCode, tc.wantStatus)
+			}
+
+			var result struct {
+				Success bool   `json:"success"`
+				Message string `json:"message"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+				t.Fatalf("body bukan JSON: %v", err)
+			}
+			if !result.Success {
+				t.Fatal("success harus true")
+			}
+			if result.Message != tc.wantMessage {
+				t.Fatalf("message = %q, ingin %q", result.Message, tc.wantMessage)
+			}
+		})
+	}
+}
+
+func TestAuthMeMembawaIdentitas(t *testing.T) {
+	app, access := newAuthTestApp(t)
+
+	req := httptest.NewRequestWithContext(
+		context.Background(), http.MethodGet, "/api/v1/auth/me", nil)
+	req.Header.Set("Authorization", "Bearer "+access)
+
+	resp, err := app.Test(req, -1)
+	if err != nil {
+		t.Fatalf("request gagal: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	var body struct {
+		Data model.AuthUser `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("body bukan JSON: %v", err)
+	}
+	if body.Data.UserID != 7 || body.Data.Username != "budi" || body.Data.Role != "mahasiswa" {
+		t.Fatalf("identitas tidak diteruskan middleware: %+v", body.Data)
+	}
+}
+
+func TestAuthTerlindungiMenolakTanpaToken(t *testing.T) {
+	app, _ := newAuthTestApp(t)
+
+	cases := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/v1/auth/me"},
+		{http.MethodPost, "/api/v1/auth/logout"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.path, func(t *testing.T) {
+			resp, err := app.Test(httptest.NewRequestWithContext(
+				context.Background(), tc.method, tc.path, nil), -1)
+			if err != nil {
+				t.Fatalf("request gagal: %v", err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+
+			if resp.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("status = %d, ingin %d", resp.StatusCode, http.StatusUnauthorized)
+			}
+			if got := resp.Header.Get("WWW-Authenticate"); got == "" {
+				t.Fatal("header WWW-Authenticate kosong")
+			}
+
+			var body model.ErrorResponse
+			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+				t.Fatalf("body bukan JSON: %v", err)
+			}
+			if body.Code != helper.CodeUnauthorized {
+				t.Fatalf("code = %q, ingin %q", body.Code, helper.CodeUnauthorized)
+			}
+		})
+	}
+}
+
+func TestAuthRegisterMenolakNonJSON(t *testing.T) {
+	app, _ := newAuthTestApp(t)
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost,
+		"/api/v1/auth/register", strings.NewReader("{}"))
+	req.Header.Set("Content-Type", "text/plain")
+
+	resp, err := app.Test(req, -1)
+	if err != nil {
+		t.Fatalf("request gagal: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("status = %d, ingin %d", resp.StatusCode, http.StatusUnsupportedMediaType)
+	}
+}
+
+func TestAuthLoginDibatasiRateLimiter(t *testing.T) {
+	app, _ := newAuthTestApp(t)
+
+	attempt := func() *http.Response {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost,
+			"/api/v1/auth/login", strings.NewReader(`{"username":"budi","password":"Rahasia#123"}`))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := app.Test(req, -1)
+		if err != nil {
+			t.Fatalf("request gagal: %v", err)
+		}
+		return resp
+	}
+
+	for i := 0; i < 5; i++ {
+		resp := attempt()
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("percobaan ke-%d status = %d, ingin %d", i+1, resp.StatusCode, http.StatusOK)
+		}
+	}
+
+	resp := attempt()
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, ingin %d", resp.StatusCode, http.StatusTooManyRequests)
 	}
 }
