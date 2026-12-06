@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/joho/godotenv"
 )
@@ -31,6 +32,21 @@ func GetEnvInt(key string, fallback int) int {
 	parsed, err := strconv.Atoi(value)
 	if err != nil {
 		log.Printf("peringatan: %s bukan angka (%q), memakai bawaan %d", key, value, fallback)
+		return fallback
+	}
+	return parsed
+}
+
+// GetEnvDuration membaca durasi dalam format time.ParseDuration (mis. "15m",
+// "168h"). Nilai kosong atau tidak valid memakai fallback.
+func GetEnvDuration(key string, fallback time.Duration) time.Duration {
+	value, ok := os.LookupEnv(key)
+	if !ok || value == "" {
+		return fallback
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil {
+		log.Printf("peringatan: %s bukan durasi valid (%q), memakai bawaan %s", key, value, fallback)
 		return fallback
 	}
 	return parsed
