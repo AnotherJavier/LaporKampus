@@ -11,6 +11,18 @@ type User struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// UserCredential adalah representasi baris tabel users, termasuk hash password
+// yang tidak boleh ikut ter-JSON-kan pada User.
+type UserCredential struct {
+	ID           int
+	Username     string
+	Email        string
+	PasswordHash string
+	Role         string
+	IsActive     bool
+	CreatedAt    time.Time
+}
+
 type CreateUserRequest struct {
 	Username string `json:"username" validate:"required,min=3,max=30,username"`
 	Email    string `json:"email" validate:"required,email,max=120"`
