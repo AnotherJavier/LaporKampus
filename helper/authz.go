@@ -20,6 +20,7 @@ func DefaultPermissionSet() *PermissionSet {
 		model.RoleMahasiswa: {
 			"ticket:create",
 			"ticket:read:own",
+			"ticket:close",
 		},
 		model.RoleAgen: {
 			"ticket:create",
@@ -29,13 +30,18 @@ func DefaultPermissionSet() *PermissionSet {
 			"ticket:update",
 		},
 		model.RoleSupervisor: {
+			"ticket:create",
 			"ticket:read:own",
 			"ticket:read:all",
 			"ticket:assign",
 			"ticket:update",
+			"ticket:close",
 			"dashboard:read",
 		},
 		model.RoleAdmin: {
+			"ticket:create",
+			"ticket:close",
+			"ticket:manage",
 			"category:manage",
 			"ticket:read:own",
 			"ticket:read:all",

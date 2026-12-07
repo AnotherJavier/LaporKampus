@@ -99,6 +99,12 @@ func TestRequirePermissionMatriksPeran(t *testing.T) {
 			wantCode:   helper.CodeForbidden,
 		},
 		{
+			name:       "mahasiswa boleh menutup tiket yang selesai",
+			role:       model.RoleMahasiswa,
+			permission: "ticket:close",
+			wantStatus: fiber.StatusNoContent,
+		},
+		{
 			name:       "agen boleh membaca semua tiket",
 			role:       model.RoleAgen,
 			permission: "ticket:read:all",
@@ -118,9 +124,15 @@ func TestRequirePermissionMatriksPeran(t *testing.T) {
 			wantStatus: fiber.StatusNoContent,
 		},
 		{
-			name:       "supervisor tidak boleh membuat tiket",
+			name:       "supervisor boleh membuat tiket",
 			role:       model.RoleSupervisor,
 			permission: "ticket:create",
+			wantStatus: fiber.StatusNoContent,
+		},
+		{
+			name:       "supervisor tidak boleh mengelola kategori",
+			role:       model.RoleSupervisor,
+			permission: "category:manage",
 			wantStatus: fiber.StatusForbidden,
 			wantCode:   helper.CodeForbidden,
 		},
@@ -131,9 +143,9 @@ func TestRequirePermissionMatriksPeran(t *testing.T) {
 			wantStatus: fiber.StatusNoContent,
 		},
 		{
-			name:       "admin tidak boleh membuat tiket",
+			name:       "admin tidak boleh mengelola pengguna",
 			role:       model.RoleAdmin,
-			permission: "ticket:create",
+			permission: "user:manage",
 			wantStatus: fiber.StatusForbidden,
 			wantCode:   helper.CodeForbidden,
 		},
@@ -235,6 +247,85 @@ func TestRequireRoleTanpaPengguna(t *testing.T) {
 	app := newAuthzTestApp()
 	app.Get("/probe",
 		middleware.RequireRole(model.RoleAdmin),
+		func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) },
+	)
+
+	got := runProbe(t, app)
+	if got.Status != fiber.StatusUnauthorized {
+		t.Fatalf("status = %d, ingin %d", got.Status, fiber.StatusUnauthorized)
+	}
+	if got.Code != helper.CodeUnauthorized {
+		t.Fatalf("code = %q, ingin %q", got.Code, helper.CodeUnauthorized)
+	}
+}
+
+func TestRequireAnyPermission(t *testing.T) {
+	cases := []struct {
+		name       string
+		role       string
+		keys       []string
+		wantStatus int
+		wantCode   string
+	}{
+		{
+			name:       "mahasiswa lolos lewat read:own",
+			role:       model.RoleMahasiswa,
+			keys:       []string{"ticket:read:own", "ticket:read:all"},
+			wantStatus: fiber.StatusNoContent,
+		},
+		{
+			name:       "agen lolos lewat read:all",
+			role:       model.RoleAgen,
+			keys:       []string{"ticket:read:own", "ticket:read:all"},
+			wantStatus: fiber.StatusNoContent,
+		},
+		{
+			name:       "mahasiswa lolos ubah status lewat ticket:close",
+			role:       model.RoleMahasiswa,
+			keys:       []string{"ticket:update", "ticket:close"},
+			wantStatus: fiber.StatusNoContent,
+		},
+		{
+			name:       "mahasiswa ditolak menugaskan tiket",
+			role:       model.RoleMahasiswa,
+			keys:       []string{"ticket:assign"},
+			wantStatus: fiber.StatusForbidden,
+			wantCode:   helper.CodeForbidden,
+		},
+		{
+			name:       "tanpa permission sama sekali ditolak",
+			role:       model.RoleAdmin,
+			keys:       nil,
+			wantStatus: fiber.StatusForbidden,
+			wantCode:   helper.CodeForbidden,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			app := newAuthzTestApp()
+			app.Get("/probe",
+				withAuthUser(tc.role),
+				middleware.RequireAnyPermission(helper.DefaultPermissionSet(), tc.keys...),
+				func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) },
+			)
+
+			got := runProbe(t, app)
+			if got.Status != tc.wantStatus {
+				t.Fatalf("status = %d, ingin %d", got.Status, tc.wantStatus)
+			}
+			if tc.wantCode != "" && got.Code != tc.wantCode {
+				t.Fatalf("code = %q, ingin %q", got.Code, tc.wantCode)
+			}
+		})
+	}
+}
+
+func TestRequireAnyPermissionTanpaPengguna(t *testing.T) {
+	app := newAuthzTestApp()
+	app.Get("/probe",
+		middleware.RequireAnyPermission(helper.DefaultPermissionSet(),
+			"ticket:read:own", "ticket:read:all"),
 		func(c *fiber.Ctx) error { return c.SendStatus(fiber.StatusNoContent) },
 	)
 

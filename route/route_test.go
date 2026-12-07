@@ -410,3 +410,174 @@ func TestAuthLoginDibatasiRateLimiter(t *testing.T) {
 		t.Fatalf("status = %d, ingin %d", resp.StatusCode, http.StatusTooManyRequests)
 	}
 }
+
+// fakeCategoryHandler memenuhi route.CategoryHandler sehingga kontrak route
+// kategori dapat diuji tanpa service, repository, atau database.
+type fakeCategoryHandler struct{}
+
+func (fakeCategoryHandler) List(c *fiber.Ctx) error {
+	return helper.Success(c, fiber.StatusOK, "daftar kategori dipanggil", nil)
+}
+
+func (fakeCategoryHandler) Create(c *fiber.Ctx) error {
+	return helper.Created(c, "kategori dibuat", nil, "")
+}
+
+func (fakeCategoryHandler) Update(c *fiber.Ctx) error {
+	return helper.Success(c, fiber.StatusOK, "kategori diubah", nil)
+}
+
+func (fakeCategoryHandler) Patch(c *fiber.Ctx) error {
+	return helper.Success(c, fiber.StatusOK, "kategori dipatch", nil)
+}
+
+func (fakeCategoryHandler) Delete(c *fiber.Ctx) error {
+	return helper.NoContent(c)
+}
+
+// fakeTicketHandler memenuhi route.TicketHandler.
+type fakeTicketHandler struct{}
+
+func (fakeTicketHandler) List(c *fiber.Ctx) error {
+	return helper.Success(c, fiber.StatusOK, "daftar tiket dipanggil", nil)
+}
+
+func (fakeTicketHandler) Create(c *fiber.Ctx) error {
+	return helper.Created(c, "tiket dibuat", nil, "")
+}
+
+func (fakeTicketHandler) Detail(c *fiber.Ctx) error {
+	return helper.Success(c, fiber.StatusOK, "detail tiket dipanggil", nil)
+}
+
+func (fakeTicketHandler) Assign(c *fiber.Ctx) error {
+	return helper.Success(c, fiber.StatusOK, "assign tiket dipanggil", nil)
+}
+
+func (fakeTicketHandler) UpdateStatus(c *fiber.Ctx) error {
+	return helper.Success(c, fiber.StatusOK, "ubah status dipanggil", nil)
+}
+
+func newTicketTestApp(t *testing.T) (*fiber.App, *helper.JWTManager) {
+	t.Helper()
+	jwt := helper.NewJWTManager("rahasia-tes-yang-cukup-panjang-32", "lapor-kampus", 15*time.Minute)
+	app := newTestAppWith(route.Dependencies{
+		JWT:         jwt,
+		Permissions: helper.DefaultPermissionSet(),
+		Category:    fakeCategoryHandler{},
+		Ticket:      fakeTicketHandler{},
+	})
+	return app, jwt
+}
+
+func accessToken(t *testing.T, jwt *helper.JWTManager, role string) string {
+	t.Helper()
+	token, err := jwt.GenerateAccess(10, "pengguna."+role, role)
+	if err != nil {
+		t.Fatalf("gagal membuat access token untuk %s: %v", role, err)
+	}
+	return token
+}
+
+func TestTicketDanCategoryTidakAktifTanpaHandler(t *testing.T) {
+	app := newTestApp()
+
+	for _, path := range []string{"/api/v1/tickets", "/api/v1/categories"} {
+		t.Run(path, func(t *testing.T) {
+			resp, err := app.Test(httptest.NewRequestWithContext(
+				context.Background(), http.MethodGet, path, nil), -1)
+			if err != nil {
+				t.Fatalf("request gagal: %v", err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+
+			if resp.StatusCode != http.StatusNotFound {
+				t.Fatalf("status = %d, ingin %d", resp.StatusCode, http.StatusNotFound)
+			}
+		})
+	}
+}
+
+func TestTicketRouteContractPermissions(t *testing.T) {
+	app, jwt := newTicketTestApp(t)
+
+	cases := []struct {
+		name   string
+		role   string
+		method string
+		path   string
+		body   string
+		want   int
+	}{
+		{"mahasiswa daftar tiket", model.RoleMahasiswa,
+			http.MethodGet, "/api/v1/tickets", "", http.StatusOK},
+		{"mahasiswa buat tiket", model.RoleMahasiswa,
+			http.MethodPost, "/api/v1/tickets", `{}`, http.StatusCreated},
+		{"mahasiswa detail tiket", model.RoleMahasiswa,
+			http.MethodGet, "/api/v1/tickets/1", "", http.StatusOK},
+		{"mahasiswa tidak boleh assign", model.RoleMahasiswa,
+			http.MethodPost, "/api/v1/tickets/1/assign", `{}`, http.StatusForbidden},
+		{"mahasiswa ubah status lewat ticket:close", model.RoleMahasiswa,
+			http.MethodPatch, "/api/v1/tickets/1/status", `{}`, http.StatusOK},
+		{"agen assign tiket", model.RoleAgen,
+			http.MethodPost, "/api/v1/tickets/1/assign", `{}`, http.StatusOK},
+		{"agen ubah status", model.RoleAgen,
+			http.MethodPatch, "/api/v1/tickets/1/status", `{}`, http.StatusOK},
+		{"agen daftar kategori", model.RoleAgen,
+			http.MethodGet, "/api/v1/categories", "", http.StatusOK},
+		{"agen tidak boleh buat kategori", model.RoleAgen,
+			http.MethodPost, "/api/v1/categories", `{}`, http.StatusForbidden},
+		{"admin buat kategori", model.RoleAdmin,
+			http.MethodPost, "/api/v1/categories", `{"name":"Akademik"}`, http.StatusCreated},
+		{"admin hapus kategori", model.RoleAdmin,
+			http.MethodDelete, "/api/v1/categories/1", "", http.StatusNoContent},
+		{"tanpa token ditolak", "",
+			http.MethodGet, "/api/v1/tickets", "", http.StatusUnauthorized},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var body io.Reader
+			if tc.body != "" {
+				body = strings.NewReader(tc.body)
+			}
+			req := httptest.NewRequestWithContext(
+				context.Background(), tc.method, tc.path, body)
+			if tc.body != "" {
+				req.Header.Set("Content-Type", "application/json")
+			}
+			if tc.role != "" {
+				req.Header.Set("Authorization", "Bearer "+accessToken(t, jwt, tc.role))
+			}
+
+			resp, err := app.Test(req, -1)
+			if err != nil {
+				t.Fatalf("request gagal: %v", err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+
+			if resp.StatusCode != tc.want {
+				t.Fatalf("status = %d, ingin %d", resp.StatusCode, tc.want)
+			}
+		})
+	}
+}
+
+func TestTicketMenolakBodyNonJSON(t *testing.T) {
+	app, jwt := newTicketTestApp(t)
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost,
+		"/api/v1/tickets", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "text/plain")
+	req.Header.Set("Authorization", "Bearer "+accessToken(t, jwt, model.RoleMahasiswa))
+
+	resp, err := app.Test(req, -1)
+	if err != nil {
+		t.Fatalf("request gagal: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("status = %d, ingin %d", resp.StatusCode, http.StatusUnsupportedMediaType)
+	}
+}
