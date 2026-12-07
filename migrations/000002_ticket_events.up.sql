@@ -25,3 +25,12 @@ ALTER TABLE tickets
 CREATE INDEX IF NOT EXISTS tickets_active_assignee_idx
     ON tickets (assignee_id)
     WHERE status NOT IN ('RESOLVED', 'CLOSED');
+
+-- Melanjutkan penomoran dari kode yang sudah ada supaya siklus down→up
+-- tidak menghasilkan kode duplikat: sequence diset satu di atas kode
+-- tertinggi (is_i_called=false => nilai berikutnya yang diambil).
+SELECT setval('ticket_code_seq',
+    COALESCE((SELECT max(CASE WHEN code ~ '^TKT-[0-9]{8}$'
+                              THEN substring(code from 5)::int END)
+              FROM tickets), 0) + 1,
+    false);
