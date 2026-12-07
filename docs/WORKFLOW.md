@@ -3,6 +3,11 @@
 Panduan operasional harian untuk anggota tim. Dokumen ini melengkapi
 [`PRD.md`](PRD.md) dan [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
+> **Mode deadline:** bila waktu mepet, aturan pembagian kerja di §4–§6 diganti
+> oleh [`WORKFLOW_CEPAT.md`](WORKFLOW_CEPAT.md) (kepemilikan per fitur,
+> review SLA 4 jam). Aturan Docker, `.env`, dan troubleshooting di dokumen ini
+> tetap berlaku.
+
 ---
 
 ## 1. Setup pertama (sekali per orang)
@@ -93,27 +98,32 @@ Infrastruktur tidak otomatis menyala setelah reboot; `make up` wajib dijalankan.
 
 ---
 
-## 4. Branch personal
+## 4. Branch personal dan branch fitur
 
-Setiap anggota memakai satu branch tetap:
+Setiap anggota memakai satu branch personal tetap untuk eksperimen lokal atau
+backup:
 
-| Anggota | Branch |
+| Anggota | Branch personal |
 |---|---|
-| Irsad | `irsad` |
+| Irshad | `irsad` |
 | Javier | `javier` |
 | Pablo | `pablo` |
 
-Branch dibuat dari `main` dan **tidak dihapus** setelah PR merged.
+Branch personal dibuat dari `main` dan **tidak dihapus**.
+
+PR **tidak** dibuka dari branch personal. Setiap PR memakai branch fitur
+berumur pendek, dibuat dari `main` terbaru (lihat
+[`WORKFLOW_CEPAT.md`](WORKFLOW_CEPAT.md) §10):
 
 ```bash
-# sinkronkan sebelum mulai
-git switch pablo
-git fetch origin
-git merge origin/main
+git fetch origin --prune
+git switch -c feat/pablo/ticket-assign origin/main
 
 # commit dan push
-git push
+git push -u origin HEAD
 ```
+
+Branch fitur boleh dihapus setelah PR merged; branch personal tidak.
 
 Commit hanya di direktori milik sendiri:
 
@@ -122,6 +132,10 @@ Commit hanya di direktori milik sendiri:
 | Irshad | `app/model/`, `config/`, `database/`, `migrations/`, `docs/`, `.github/`, file root |
 | Javier | `app/service/`, `helper/`, `middleware/`, `route/` |
 | Pablo | `app/repository/`, `tests/integration/`, `tools/` |
+
+Di mode deadline, kepemilikan mengikuti pembagian **per fitur** pada
+[`WORKFLOW_CEPAT.md`](WORKFLOW_CEPAT.md) §2 — tabel di atas hanya berlaku untuk
+kerja non-deadline.
 
 ---
 
@@ -134,6 +148,7 @@ Ini sumber kesalahpahaman yang paling sering terjadi:
 | `git fetch --prune` | mengunduh commit baru dan menghapus `origin/*` yang sudah tidak ada. Branch kerja **tidak berubah** |
 | `git pull --ff-only` | memperbarui branch yang **sedang aktif**, bukan `main` |
 | `git merge origin/main` | memasukkan perubahan `main` ke branch yang sedang aktif |
+| `git rebase origin/main` | memindahkan commit branch aktif ke atas `main` terbaru (dipakai untuk branch fitur) |
 
 Jadi setelah PR orang lain merged, langkahnya:
 
@@ -141,9 +156,10 @@ Jadi setelah PR orang lain merged, langkahnya:
 git fetch origin --prune
 git switch main
 git pull --ff-only          # main lokal diperbarui
-git switch pablo
-git merge origin/main       # branch pablo diperbarui
-git push
+
+git switch feat/pablo/ticket-assign
+git rebase origin/main      # branch fitur diperbarui, riwayat tetap lurus
+git push --force-with-lease # hanya untuk branch fitur sendiri
 ```
 
 `git fetch` saja **tidak** membuat branch teman Anda berisi kode terbaru.
@@ -166,10 +182,10 @@ Ukuran PR: satu unit kerja, idealnya di bawah 400 baris diff.
 ```bash
 git add app/repository tests/integration tools
 git commit -m "feat(repo): tambah kontrak ticket repository"
-git push
+git push -u origin HEAD
 
-gh pr create --base main --head pablo --draft \
-  --title "feat(repo): ticket repository" \
+gh pr create --base main --draft \
+  --title "feat(ticket): repository penugasan agen" \
   --body "Apa, mengapa, dan cara menguji"
 gh pr ready <nomor>
 ```
@@ -178,12 +194,13 @@ Aturan:
 
 - Review dilakukan anggota lain, bukan penulis PR.
 - Minimal 1 approval dan CI hijau.
-- Merge memakai `--merge`, bukan squash.
-- Jangan `git push --force` setelah PR dibuka.
-- Jangan `--delete-branch` untuk branch personal.
+- Merge branch fitur memakai `--squash`; branch personal tidak di-merge ke `main`.
+- Jangan `git push --force` setelah PR dibuka; gunakan `--force-with-lease`
+  hanya pada branch fitur sendiri setelah rebase.
+- Branch fitur boleh dihapus setelah merge; branch personal tidak.
 
 ```bash
-gh pr merge <nomor> --merge
+gh pr merge <nomor> --squash --delete-branch
 ```
 
 ---
