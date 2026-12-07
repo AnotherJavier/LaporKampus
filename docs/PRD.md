@@ -226,6 +226,13 @@ Endpoint yang direncanakan:
 | POST | `/auth/refresh` | publik |
 | POST | `/auth/logout` | terautentikasi |
 | GET | `/auth/me` | terautentikasi |
+| GET | `/users` | `user:manage` |
+| GET | `/users/:id` | `user:manage` |
+| POST | `/users` | `user:manage` |
+| PUT | `/users/:id` | `user:manage` |
+| PATCH | `/users/:id` | `user:manage` |
+| PATCH | `/users/:id/role` | `user:manage` |
+| PATCH | `/users/:id/active` | `user:manage` |
 | GET | `/categories` | terautentikasi |
 | POST | `/categories` | `category:manage` |
 | PUT | `/categories/:id` | `category:manage` |
@@ -236,14 +243,90 @@ Endpoint yang direncanakan:
 | GET | `/tickets/:id` | pemilik atau `ticket:read:all` |
 | POST | `/tickets/:id/assign` | `ticket:assign` |
 | PATCH | `/tickets/:id/status` | `ticket:update` |
-| GET | `/tickets/:id/messages` | pemilik atau agen |
-| POST | `/tickets/:id/messages` | pemilik atau agen |
+| GET | `/tickets/:id/messages` | pemilik atau agen yang saat ini ditugaskan |
+| POST | `/tickets/:id/messages` | pemilik atau agen yang saat ini ditugaskan |
 | POST | `/tickets/:id/csat` | pemilik tiket |
 | GET | `/dashboard/summary` | `dashboard:read` |
 | GET | `/dashboard/agents` | `dashboard:read` |
 
 Aturan paginasi: daftar memakai **cursor** (`limit`, `cursor`), maksimum 100.
 Jangan menambah endpoint di luar tabel ini tanpa memperbarui PRD.
+
+### Kontrak FR-03 — admin user + peran + status aktif
+
+- Hanya peran `admin`; permission `user:manage`.
+- `POST /users`: `model.CreateUserRequest`
+  (`username`, `email`, `password`, `role`, `is_active` opsional);
+  `role` salah satu `mahasiswa`, `agen`, `supervisor`, `admin`.
+- `PUT /users/:id`: `model.ReplaceUserRequest`
+  (`username`, `email`, `role`, `is_active`).
+- `PATCH /users/:id`: `model.PatchUserRequest`
+  (`username`, `email`, `role`, `is_active`, semua opsional; patch kosong `400`).
+- `PATCH /users/:id/role`: `model.AssignRoleRequest`; `role` wajib salah
+  satu empat peran; role di luar itu `422`.
+- `PATCH /users/:id/active`: `model.SetActiveRequest`; `is_active` wajib
+  `true` atau `false`.
+- `GET /users`: `limit`, `cursor`, `search`, `is_active`, `role`;
+  output `data`, `meta`, `next_cursor`, `has_more`.
+- `GET /users`, `GET /users/:id`, `POST`, `PUT`, `PATCH`, dan patch role +
+  active mengembalikan `model.User`, tidak pernah password/hash.
+- `ErrNotFound` `404`, `ErrDuplicate` `CONFLICT`, validation `422`,
+  unauthorized `401`, forbidden `403`.
+- Tidak ada hard-delete; `is_active=false` untuk menonaktifkan user.
+- Username + email `trim`; password `helper.HashPassword`; public register
+  tetap `mahasiswa` + mass-assignment peran ditolak.
+- Revocation access/refresh + safeguard self-role/self-deactivate + last
+  admin **tidak diasumsikan** sampai ditetapkan contract tambahan.
+
+### Kontrak FR-09 — pesan + metadata attachment
+
+- `POST /tickets/:id/messages`: `model.CreateTicketMessageRequest`
+  (`body`, `attachments`, `attachments` max 10).
+- `body` required `1..5000`; trim + whitespace-only ditolak.
+- `model.Attachment`: `filename` required `1..255`, `url` required `url`
+  max 2048, `mime_type` optional max 120, `size` optional integer min 0
+  (byte); **metadata saja, binary upload tidak termasuk**.
+- `id`, `ticket_id`, `author_id`, `created_at` server-side UTC;
+  Mongo `_id` + API `id`; no client injection.
+- `model.TicketMessage`: `id`, `ticket_id`, `author_id`, `body`,
+  `attachments`, `created_at`.
+- `GET /tickets/:id/messages`: `limit`, `cursor`, `has_more`, `next_cursor`;
+  `limit=1..100`; keyset `(created_at,id)`; kronologis `created_at ASC`;
+  invalid `id`, `cursor`, `limit`, body, attachment `422/400` sesuai helper.
+- POST `201`; no edit/delete; response memakai `helper.Created` /
+  `helper.SuccessCursor`.
+- Pemilik tiket + agen yang saat ini `assignee_id`; `mahasiswa` lain +
+  `agen` lain + `supervisor` + `admin` tidak otomatis; `404` vs `403`
+  sesuai anti-leak; no status restriction.
+- Ticket PostgreSQL diverifikasi sebelum tulis Mongo; no transaksi
+  lintas database; no driver type di `app/model`.
+- Mongo `ticket_messages`; index `(ticket_id, created_at)`; `EnsureIndexes`.
+- `repository.MessageRepository`, `route.MessageHandler`, inert
+  `registerMessages`; service implementation menyusul.
+
+### Kontrak FR-12 — CSAT
+
+- `POST /tickets/:id/csat`: `model.CreateCSATRequest`.
+- `score` required integer `1..5`; `comment` optional trim max 1000.
+- `model.CSATReview`: `id`, `ticket_id`, `score`, `comment`, `created_at`.
+- **Pemilik**; status `RESOLVED` atau `CLOSED`; **satu review per ticket**.
+- `created_at` server UTC; no author field; no `GET`, `PUT`, `PATCH`,
+  `DELETE`; review immutable.
+- Concurrent insertion exactly one wins; unique violation `ErrDuplicate`
+  → `CONFLICT`, optional `CSAT_ALREADY_SUBMITTED`; `ErrNotFound` `404`.
+- Mongo `csat_reviews`; unique index `ticket_id`; `EnsureIndexes`.
+- `repository.CSATRepository`, `route.CSATHandler`, inert `registerCSAT`.
+- Invalid status + invalid + forbidden + duplicate + concurrent test.
+
+### Kontrak FR-13 + F13 + F9/F10/F11 + F12 ekstensi
+
+Tidak ditambahkan di PR ini. Dibutuhkan clarification eksplisit untuk
+recipients + retry + retention + read/unread F9/F10, F11 target + trigger +
+repeat + schema + audit + stop, F12/FR13 SLA numerator + denominator +
+`RESOLVED`/`CLOSED` + `resolved_at` + time range + timezone + filters +
+metrics + agents + response shape, F13 rate-limit numeric + reset + proxy +
+backend + test DB + demo + CI. Shape `GET /dashboard/*` di atas ada,
+response schema + formula belum beku.
 
 ## 9. Model data
 
@@ -346,7 +429,7 @@ model → repository → service → route
 |---|---|
 | Scope creep | endpoint/field baru wajib lewat PR dokumen |
 | Dua orang mengedit file yang sama | kepemilikan direktori + kontrak interface lebih dulu |
-| `main` merah | branch protection: wajib PR + CI hijau + 1 review |
+| `main` merah | branch protection: wajib PR + CI hijau; review/approval tidak wajib |
 | Dependabot noise | rebase lalu merge atau tutup setiap bulan |
 | Integration test tidak jalan | M0 menambahkan job CI dengan service container |
 

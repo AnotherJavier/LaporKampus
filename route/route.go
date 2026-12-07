@@ -23,6 +23,9 @@ type Dependencies struct {
 	Auth        AuthHandler
 	Category    CategoryHandler
 	Ticket      TicketHandler
+	User        UserHandler
+	Message     MessageHandler
+	CSAT        CSATHandler
 
 	AppName string
 	Env     string
@@ -39,9 +42,9 @@ func Register(app *fiber.App, deps Dependencies) {
 	registerAuth(api, deps)
 	registerCategories(api, deps)
 	registerTickets(api, deps)
-
-	// Titik tumbuh endpoint berikutnya:
-	//   students := api.Group("/students", middleware.RequireJSON, middleware.RequireAuth(deps.JWT))
+	registerUsers(api, deps)
+	registerMessages(api, deps)
+	registerCSAT(api, deps)
 }
 
 // healthCheck hanya menjawab "proses ini hidup" — tidak menyentuh dependency.

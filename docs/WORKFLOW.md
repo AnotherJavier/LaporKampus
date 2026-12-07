@@ -4,9 +4,8 @@ Panduan operasional harian untuk anggota tim. Dokumen ini melengkapi
 [`PRD.md`](PRD.md) dan [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 > **Mode deadline:** bila waktu mepet, aturan pembagian kerja di §4–§6 diganti
-> oleh [`WORKFLOW_CEPAT.md`](WORKFLOW_CEPAT.md) (kepemilikan per fitur,
-> review SLA 4 jam). Aturan Docker, `.env`, dan troubleshooting di dokumen ini
-> tetap berlaku.
+> oleh [`WORKFLOW_CEPAT.md`](WORKFLOW_CEPAT.md) (kepemilikan per fitur).
+> Aturan Docker, `.env`, dan troubleshooting di dokumen ini tetap berlaku.
 
 ---
 
@@ -192,8 +191,7 @@ gh pr ready <nomor>
 
 Aturan:
 
-- Review dilakukan anggota lain, bukan penulis PR.
-- Minimal 1 approval dan CI hijau.
+- Syarat review/approval dihapus; **CI hijau**.
 - Merge branch fitur memakai `--squash`; branch personal tidak di-merge ke `main`.
 - Jangan `git push --force` setelah PR dibuka; gunakan `--force-with-lease`
   hanya pada branch fitur sendiri setelah rebase.

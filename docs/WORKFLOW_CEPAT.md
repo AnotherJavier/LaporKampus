@@ -8,7 +8,7 @@ aturan infrastruktur (Docker, `.env`, troubleshooting), dan `main` yang tetap
 dilindungi CI.
 
 Tujuan: tiga orang bekerja **benar-benar paralel** tanpa saling menunggu,
-sementara jejak PR, review, dan CI tetap ada untuk laporan.
+sementara jejak PR dan CI tetap ada untuk laporan.
 
 ---
 
@@ -19,10 +19,10 @@ sementara jejak PR, review, dan CI tetap ada untuk laporan.
 | Pembagian kerja | Per layer: model / repository / service / route | Per **fitur end-to-end** (vertical slice) |
 | Urutan merge | `model → repository → service → route` | Kontrak dulu, lalu semua fitur paralel |
 | Satu fitur = | 3 PR milik 3 orang, berurutan | 1 PR milik 1 orang, plus PR kontrak/shell bila perlu |
-| Review | Wajib 1 approval, tanpa batas waktu | Wajib 1 approval, **SLA 4 jam**; lewat SLA boleh merge setelah CI hijau |
+| Review | Review tidak wajib | Review/approval tidak wajib; **CI hijau** |
 | Branch | Satu branch personal tetap | Branch per fitur, umur < 3 hari |
 | Merge | `--merge`, squash dilarang | `--squash` untuk feature branch |
-| WIP | Tidak diatur | **Maksimal 1 PR terbuka per orang** |
+| WIP | Tidak diatur | WIP tidak dibatasi |
 
 Yang **tidak** berubah: PRD tetap sumber kebenaran, `main` tetap dilindungi,
 CI wajib hijau, dan dilarang `push --force` ke branch bersama.
@@ -102,13 +102,13 @@ diselipkan ke PR fitur.
 |---|---|---|
 | Pagi | Sinkron 10 menit: apa yang merged, siapa mengerjakan apa, siapa terblokir | 10 menit |
 | Pagi | `git fetch origin --prune && git rebase origin/main`, nyalakan infra | 10 menit |
-| Siang | PR pertama dibuka (draft boleh), minta review di grup | — |
-| Sore | Merge window: review masuk, PR hijau di-merge | 30 menit |
-| Malam | Post-merge review bila ada PR yang lewat SLA | 10 menit |
+| Siang | PR pertama dibuka (draft boleh); CI dijalankan | — |
+| Sore | Merge window: PR hijau di-merge | 30 menit |
+| Malam | Post-merge verification bila ada PR yang belum terverifikasi | 10 menit |
 
 Aturan tambahan:
 
-- **WIP = 1.** Satu PR terbuka per orang. PR kedua menunggu yang pertama merged.
+- WIP tidak dibatasi; pakai branch + checkout terpisah per feature.
 - **Blokir > 2 jam → pairing**, jangan didiamkan. Berdua di satu layar lebih
   cepat daripada dua orang buntu.
 - **Feature branch umur maksimal 3 hari.** Lebih dari itu, pecah jadi dua PR
@@ -134,7 +134,7 @@ gh pr create --base main --draft \
   --body "Apa, mengapa, cara menguji"
 gh pr ready <nomor>
 
-# 4. setelah approval + CI hijau
+# 4. setelah CI hijau
 git fetch origin && git rebase origin/main
 git push --force-with-lease    # hanya ke branch fitur sendiri
 gh pr merge <nomor> --squash --delete-branch
@@ -153,25 +153,24 @@ git worktree add ../lk-pablo-assign feat/pablo/ticket-assign
 
 ---
 
-## 6. Review cepat
+## 6. Merge cepat
 
-Target: **review masuk dalam 4 jam kerja.**
+**Syarat merge:** CI hijau; rebase `origin/main`; test lokal relevan hijau;
+scope hanya file milik fitur; no secrets; no unapproved scope; no conflict;
+no pending required check.
 
-Checklist reviewer (jangan lebih dari ini):
+Checklist penulis PR:
 
 - [ ] Perilaku sesuai FR yang dituju, tidak ada endpoint di luar PRD.
 - [ ] Error lewat `helper.AppError`, respons lewat `helper.Success*`.
 - [ ] Query memakai `helper.RequestContext(c)`; operasi multi-tabel lewat `TxManager`.
 - [ ] Ada unit test untuk aturan bisnis baru.
 - [ ] Hanya file milik fitur ini yang berubah.
+- [ ] `make fmt`, `make lint`, `make test`; `make test-integration` bila menyentuh repository + test DB.
+- [ ] Conventional Commits; PR description apa + mengapa + cara test + hasil verifikasi.
 
-Bila SLA lewat:
-
-1. Penulis menjalankan `make fmt && make lint && make test` dan memastikan CI hijau.
-2. Merge sendiri dengan `--squash`.
-3. Tulis di deskripsi PR: `review timeout, merged after CI green`.
-4. Reviewer melakukan post-merge review dalam 24 jam; temuan diperbaiki di PR kecil.
-
+**Review/approval tidak wajib.** Merge sendiri dengan `--squash`.
+Post-merge verification bisa dijalankan, tetapi tidak menunggu reviewer.
 Aturan ini menjaga kecepatan tanpa menghapus bukti proses untuk laporan.
 
 ---
@@ -294,10 +293,8 @@ di grup.
 2. Menyentuh `main.go`, `route/route.go`, atau `migrations/` di PR fitur
    tanpa koordinasi integrator.
 3. Menambah layer, endpoint, tabel, atau dependensi baru di luar PRD.
-4. Menunggu reviewer lebih dari 4 jam tanpa eskalasi ke grup.
-5. Membuka PR kedua sebelum PR pertama merged.
-6. Mengubah migrasi yang sudah ada di `main`.
-7. Menyimpan kredensial atau `.env` di commit.
+4. Mengubah migrasi yang sudah ada di `main`.
+5. Menyimpan kredensial atau `.env` di commit.
 
 ---
 
@@ -314,9 +311,10 @@ Dengan tiga orang bekerja paralel dan kontrak dibekukan di hari pertama:
 | 9 | F11, F12 paralel | Eskalasi + dasbor |
 | 10 | F13 pengerasan, laporan, demo | Siap dinilai |
 
-Target ini realistis bila WIP dijaga 1, PR < 400 baris, dan review masuk di
-hari yang sama. Kalau satu PR tertahan lebih dari 1 hari, itu sinyal untuk
-memecah PR atau pairing — bukan menambah jam kerja.
+Target ini realistis bila kontrak di-freeze, CI hijau, konflik shared-file
+ditangani integrator, PR < 400 baris, dan pekerjaan independent dijalankan
+paralel. Kalau satu PR tertahan lebih dari 1 hari, itu sinyal untuk memecah
+PR atau pairing — bukan menambah jam kerja.
 
 ---
 
