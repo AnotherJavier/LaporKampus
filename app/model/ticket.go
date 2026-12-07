@@ -52,3 +52,17 @@ type AssignTicketRequest struct {
 type UpdateTicketStatusRequest struct {
 	Status TicketStatus `json:"status" validate:"required,oneof=OPEN ASSIGNED IN_PROGRESS WAITING_USER RESOLVED CLOSED"`
 }
+
+// TicketFilter menampung kriteria daftar tiket. Field kosong berarti tidak
+// memfilter. After memakai keyset pagination (created_at, id) yang sama dengan
+// CursorQuery agar urutan stabil saat data bertambah.
+type TicketFilter struct {
+	Status      *TicketStatus
+	Priority    *TicketPriority
+	CategoryID  *int
+	RequesterID *int
+	AssigneeID  *int
+	Search      string
+	Limit       int
+	After       *Cursor
+}
