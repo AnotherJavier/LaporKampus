@@ -8,6 +8,10 @@ package repository
 import (
 	"context"
 	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/vyerru/lapor-kampus/app/model"
 )
@@ -17,7 +21,29 @@ var (
 	ErrNotFound = errors.New("data tidak ditemukan")
 	// ErrDuplicate dikembalikan ketika terjadi pelanggaran keunikan data.
 	ErrDuplicate = errors.New("data sudah terdaftar")
+	// ErrAgentCapacity dikembalikan ketika jumlah tiket aktif agen sudah mencapai batas kuota.
+	ErrAgentCapacity = errors.New("kapasitas tiket aktif agen penuh")
+	// ErrStateConflict dikembalikan ketika transisi status tiket tidak sesuai dengan status saat ini.
+	ErrStateConflict = errors.New("konflik status tiket")
 )
+
+// DBTX menyatukan eksekusi query pada *pgxpool.Pool dan pgx.Tx sehingga
+// repository yang sama dapat dipakai di luar maupun di dalam transaksi.
+//
+// Contoh pemakaian bersama TxManager:
+//
+//	err := txManager.WithTx(ctx, func(tx pgx.Tx) error {
+//		tickets := repository.NewTicketRepository(tx)
+//		events := repository.NewTicketEventRepository(tx)
+//		outbox := repository.NewTicketOutboxRepository(tx)
+//		// ... operasi tulis lintas tabel dalam satu transaksi ...
+//		return nil
+//	})
+type DBTX interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
 
 // UserRepository mendefinisikan kontrak akses data pengguna.
 type UserRepository interface {
@@ -36,4 +62,38 @@ type RefreshTokenRepository interface {
 	FindByHash(ctx context.Context, hash string) (model.RefreshToken, error)
 	Revoke(ctx context.Context, id int64) error
 	RevokeAllForUser(ctx context.Context, userID int) error
+}
+
+// CategoryRepository mendefinisikan kontrak akses data kategori laporan.
+// Implementasi menerima DBTX melalui konstruktor NewCategoryRepository(db DBTX).
+type CategoryRepository interface {
+	Create(ctx context.Context, category model.Category) (model.Category, error)
+	FindByID(ctx context.Context, id int) (model.Category, error)
+	Update(ctx context.Context, category model.Category) (model.Category, error)
+	SetActive(ctx context.Context, id int, isActive bool) (model.Category, error)
+	List(ctx context.Context, query model.CursorQuery) ([]model.Category, bool, error)
+}
+
+// TicketRepository mendefinisikan kontrak akses data tiket laporan.
+// Implementasi menerima DBTX melalui konstruktor NewTicketRepository(db DBTX).
+type TicketRepository interface {
+	// Create menyimpan tiket baru; nilai kolom code dihasilkan dari DEFAULT database.
+	Create(ctx context.Context, ticket model.Ticket) (model.Ticket, error)
+	FindByID(ctx context.Context, id int) (model.Ticket, error)
+	// List mengembalikan daftar tiket terfilter beserta penanda hasMore untuk keyset pagination.
+	List(ctx context.Context, filter model.TicketFilter) ([]model.Ticket, bool, error)
+	AssignWithQuota(ctx context.Context, ticketID, assigneeID, maxActive int) (model.Ticket, error)
+	UpdateStatus(ctx context.Context, ticketID int, from, to model.TicketStatus, resolvedAt *time.Time) (model.Ticket, error)
+}
+
+// TicketEventRepository mendefinisikan kontrak pencatatan riwayat perubahan status tiket.
+// Implementasi menerima DBTX melalui konstruktor NewTicketEventRepository(db DBTX).
+type TicketEventRepository interface {
+	Create(ctx context.Context, event model.TicketEvent) error
+}
+
+// TicketOutboxRepository mendefinisikan kontrak penyimpanan event outbox tiket.
+// Implementasi menerima DBTX melalui konstruktor NewTicketOutboxRepository(db DBTX).
+type TicketOutboxRepository interface {
+	Create(ctx context.Context, ticketID int, event string, payload []byte) error
 }
