@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/vyerru/lapor-kampus/app/repository"
 	"github.com/vyerru/lapor-kampus/app/service"
@@ -91,6 +92,12 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 		return nil, nil
 	}
 
+	ticketCfg, err := config.LoadTicketConfig()
+	if err != nil {
+		logger.Error("konfigurasi tiket tidak valid", slog.String("error", err.Error()))
+		return nil, nil
+	}
+
 	pool, err := database.NewPool(ctx)
 	if err != nil {
 		logger.Error("gagal terhubung ke PostgreSQL", slog.String("error", err.Error()))
@@ -118,12 +125,36 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 	refreshRepo := repository.NewRefreshTokenRepository(pool)
 	authService := service.NewAuthService(userRepo, refreshRepo, jwtManager, jwtCfg.RefreshTTL)
 
+	categoryRepo := repository.NewCategoryRepository(pool)
+	ticketRepo := repository.NewTicketRepository(pool)
+	txManager := repository.NewTxManager(pool)
+
+	// Satu use case tiket menulis tiket, event audit, dan outbox sekaligus;
+	// runner ini mengikat ketiganya ke transaksi yang sama.
+	runTicketTx := func(ctx context.Context, fn func(service.TicketTxRepos) error) error {
+		return txManager.WithTx(ctx, func(tx pgx.Tx) error {
+			return fn(service.TicketTxRepos{
+				Tickets: repository.NewTicketRepository(tx),
+				Events:  repository.NewTicketEventRepository(tx),
+				Outbox:  repository.NewTicketOutboxRepository(tx),
+			})
+		})
+	}
+
+	categoryService := service.NewCategoryService(categoryRepo)
+	ticketService := service.NewTicketService(
+		runTicketTx, categoryRepo, ticketRepo,
+		ticketCfg.AgentMaxActiveTickets,
+	)
+
 	deps := route.Dependencies{
 		Pool:        pool,
 		Mongo:       mongoClient,
 		JWT:         jwtManager,
 		Permissions: helper.DefaultPermissionSet(),
 		Auth:        authService,
+		Category:    categoryService,
+		Ticket:      ticketService,
 		AppName:     config.GetEnv("APP_NAME", "LaporKampus"),
 		Env:         config.GetEnv("APP_ENV", "development"),
 		Version:     config.Version,
