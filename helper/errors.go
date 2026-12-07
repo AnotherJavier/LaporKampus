@@ -13,6 +13,8 @@ const (
 	CodeForbidden          = "FORBIDDEN"
 	CodeNotFound           = "NOT_FOUND"
 	CodeConflict           = "CONFLICT"
+	CodeInvalidTransition  = "INVALID_TRANSITION"
+	CodeAgentCapacity      = "AGENT_CAPACITY_EXCEEDED"
 	CodeUnsupportedMedia   = "UNSUPPORTED_MEDIA_TYPE"
 	CodeNotAcceptable      = "NOT_ACCEPTABLE"
 	CodeTooManyRequests    = "TOO_MANY_REQUESTS"
@@ -57,6 +59,22 @@ func NotFound(message string) *AppError {
 
 func Conflict(message string) *AppError {
 	return &AppError{Status: fiber.StatusConflict, Code: CodeConflict, Message: message}
+}
+
+// InvalidTransition dipakai mesin status tiket saat transisi tidak diizinkan
+// oleh PRD §7. Status HTTP 422 mengikuti FR-08.
+func InvalidTransition(message string) *AppError {
+	return &AppError{
+		Status: fiber.StatusUnprocessableEntity, Code: CodeInvalidTransition, Message: message,
+	}
+}
+
+// AgentCapacityExceeded dipakai saat penugasan akan melewati kuota agen.
+// Status 409 dipilih karena permintaan bertabrakan dengan keadaan sumber daya.
+func AgentCapacityExceeded(message string) *AppError {
+	return &AppError{
+		Status: fiber.StatusConflict, Code: CodeAgentCapacity, Message: message,
+	}
 }
 
 func Validation(fields map[string]string) *AppError {

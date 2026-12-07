@@ -21,6 +21,8 @@ type Dependencies struct {
 	JWT         *helper.JWTManager
 	Permissions *helper.PermissionSet
 	Auth        AuthHandler
+	Category    CategoryHandler
+	Ticket      TicketHandler
 
 	AppName string
 	Env     string
@@ -35,6 +37,8 @@ func Register(app *fiber.App, deps Dependencies) {
 	api.Get("/readyz", readinessCheck(deps))
 
 	registerAuth(api, deps)
+	registerCategories(api, deps)
+	registerTickets(api, deps)
 
 	// Titik tumbuh endpoint berikutnya:
 	//   students := api.Group("/students", middleware.RequireJSON, middleware.RequireAuth(deps.JWT))

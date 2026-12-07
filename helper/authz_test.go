@@ -38,11 +38,17 @@ func TestDefaultPermissionSet(t *testing.T) {
 	}{
 		{model.RoleMahasiswa, "ticket:create", true},
 		{model.RoleMahasiswa, "ticket:read:all", false},
+		{model.RoleMahasiswa, "ticket:close", true},
 		{model.RoleAgen, "ticket:assign", true},
+		{model.RoleAgen, "ticket:close", false},
 		{model.RoleAgen, "category:manage", false},
+		{model.RoleSupervisor, "ticket:create", true},
 		{model.RoleSupervisor, "dashboard:read", true},
 		{model.RoleSupervisor, "category:manage", false},
+		{model.RoleAdmin, "ticket:create", true},
+		{model.RoleAdmin, "ticket:manage", true},
 		{model.RoleAdmin, "category:manage", true},
+		{model.RoleAdmin, "user:manage", false},
 		{"role-tak-dikenal", "ticket:create", false},
 	}
 
