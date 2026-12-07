@@ -119,10 +119,16 @@ func (s *TicketService) UpdateStatus(c *fiber.Ctx) error {
 		return err
 	}
 
-	var resolvedAt *time.Time
-	if to == model.TicketStatusResolved {
+	// resolved_at hanya berubah pada dua transisi: diisi saat tiket menjadi
+	// RESOLVED, dan dikosongkan saat pemohon membuka kembali tiket. Transisi
+	// lain (mis. RESOLVED -> CLOSED) harus mempertahankan waktu penyelesaian.
+	resolvedAt := ticket.ResolvedAt
+	switch {
+	case to == model.TicketStatusResolved:
 		now := s.now().UTC()
 		resolvedAt = &now
+	case from == model.TicketStatusResolved && to == model.TicketStatusOpen:
+		resolvedAt = nil
 	}
 
 	var updated model.Ticket

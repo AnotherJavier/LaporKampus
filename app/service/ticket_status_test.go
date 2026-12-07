@@ -209,6 +209,32 @@ func TestUpdateStatusBukaKembaliMengosongkanResolvedAt(t *testing.T) {
 	}
 }
 
+func TestUpdateStatusTutupMempertahankanResolvedAt(t *testing.T) {
+	f := newTicketFixture(t)
+	f.user = model.AuthUser{UserID: 1, Role: model.RoleMahasiswa}
+
+	resolved := f.now.Add(-time.Hour)
+	f.tickets.findByIDFn = func(_ context.Context, _ int) (model.Ticket, error) {
+		return model.Ticket{
+			ID: 5, RequesterID: 1, Status: model.TicketStatusResolved, ResolvedAt: &resolved,
+		}, nil
+	}
+
+	var gotResolved *time.Time
+	f.tickets.updateStatusFn = func(
+		_ context.Context, _ int, _, to model.TicketStatus, resolvedAt *time.Time,
+	) (model.Ticket, error) {
+		gotResolved = resolvedAt
+		return model.Ticket{ID: 5, RequesterID: 1, Status: to, ResolvedAt: resolvedAt}, nil
+	}
+
+	resp := f.request(http.MethodPatch, "/tickets/5/status", `{"status":"CLOSED"}`)
+	f.expectStatus(resp, http.StatusOK)
+	if gotResolved == nil || !gotResolved.Equal(resolved) {
+		t.Fatalf("resolved_at = %v, ingin tetap %v", gotResolved, resolved)
+	}
+}
+
 func TestUpdateStatusKonflikStatus(t *testing.T) {
 	f := newTicketFixture(t)
 	f.user = model.AuthUser{UserID: 9, Role: model.RoleAgen}
