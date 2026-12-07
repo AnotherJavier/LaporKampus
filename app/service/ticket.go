@@ -10,11 +10,12 @@ import (
 // konstruktornya dibekukan lebih dulu (F1c) supaya fitur tiket inti, penugasan,
 // dan mesin status dapat dikerjakan bersamaan tanpa membuat tipe sendiri-sendiri.
 //
-// Method handler dipisah per file sesuai pemilik fitur:
+// Method handler dipisah per tanggung jawab agar tiap file tetap kecil dan
+// mudah di-review:
 //
-//	ticket_query.go   List, Create, Detail   (Javier)
-//	ticket_assign.go  Assign                 (Pablo)
-//	ticket_status.go  UpdateStatus           (Irshad)
+//	ticket_query.go   List, Create, Detail
+//	ticket_assign.go  Assign
+//	ticket_status.go  UpdateStatus
 //
 // Kelima method tersebut bersama-sama memenuhi route.TicketHandler. Sampai
 // semuanya ada, service ini belum dipasang di route sehingga build tetap hijau.
