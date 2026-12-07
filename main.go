@@ -11,8 +11,11 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 
+	"github.com/vyerru/lapor-kampus/app/repository"
+	"github.com/vyerru/lapor-kampus/app/service"
 	"github.com/vyerru/lapor-kampus/config"
 	"github.com/vyerru/lapor-kampus/database"
+	"github.com/vyerru/lapor-kampus/helper"
 	"github.com/vyerru/lapor-kampus/route"
 )
 
@@ -80,6 +83,14 @@ func main() {
 // menyalakan server Fiber. Cleanup dikembalikan ke main agar pool dan Mongo
 // tidak ditutup saat server masih berjalan.
 func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
+	// Konfigurasi JWT dimuat sebelum database.NewPool: bila gagal,
+	// aplikasi berhenti tanpa perlu cleanup koneksi yang belum dibuat.
+	jwtCfg, err := config.LoadJWTConfig()
+	if err != nil {
+		logger.Error("konfigurasi JWT tidak valid", slog.String("error", err.Error()))
+		return nil, nil
+	}
+
 	pool, err := database.NewPool(ctx)
 	if err != nil {
 		logger.Error("gagal terhubung ke PostgreSQL", slog.String("error", err.Error()))
@@ -102,13 +113,21 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 		}
 	}
 
+	jwtManager := helper.NewJWTManager(jwtCfg.Secret, jwtCfg.Issuer, jwtCfg.AccessTTL)
+	userRepo := repository.NewUserRepository(pool)
+	refreshRepo := repository.NewRefreshTokenRepository(pool)
+	authService := service.NewAuthService(userRepo, refreshRepo, jwtManager, jwtCfg.RefreshTTL)
+
 	deps := route.Dependencies{
-		Pool:    pool,
-		Mongo:   mongoClient,
-		AppName: config.GetEnv("APP_NAME", "LaporKampus"),
-		Env:     config.GetEnv("APP_ENV", "development"),
-		Version: config.Version,
-		Commit:  config.Commit,
+		Pool:        pool,
+		Mongo:       mongoClient,
+		JWT:         jwtManager,
+		Permissions: helper.DefaultPermissionSet(),
+		Auth:        authService,
+		AppName:     config.GetEnv("APP_NAME", "LaporKampus"),
+		Env:         config.GetEnv("APP_ENV", "development"),
+		Version:     config.Version,
+		Commit:      config.Commit,
 	}
 	app := config.NewApp(logger, deps)
 
