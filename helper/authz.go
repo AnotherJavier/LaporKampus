@@ -1,11 +1,49 @@
 package helper
 
-import "sort"
+import (
+	"sort"
+
+	"github.com/vyerru/lapor-kampus/app/model"
+)
 
 // PermissionSet memetakan role ke himpunan permission.
 // Sumbernya tabel roles/permissions di database; dimuat sekali saat start.
 type PermissionSet struct {
 	byRole map[string]map[string]struct{}
+}
+
+// DefaultPermissionSet adalah matriks hak akses bawaan untuk empat peran.
+// Nama permission mengikuti endpoint pada PRD; bila kelak hak akses perlu
+// diubah tanpa deploy, sumbernya dapat dipindah ke tabel roles/permissions.
+func DefaultPermissionSet() *PermissionSet {
+	return NewPermissionSet(map[string][]string{
+		model.RoleMahasiswa: {
+			"ticket:create",
+			"ticket:read:own",
+		},
+		model.RoleAgen: {
+			"ticket:create",
+			"ticket:read:own",
+			"ticket:read:all",
+			"ticket:assign",
+			"ticket:update",
+		},
+		model.RoleSupervisor: {
+			"ticket:read:own",
+			"ticket:read:all",
+			"ticket:assign",
+			"ticket:update",
+			"dashboard:read",
+		},
+		model.RoleAdmin: {
+			"category:manage",
+			"ticket:read:own",
+			"ticket:read:all",
+			"ticket:assign",
+			"ticket:update",
+			"dashboard:read",
+		},
+	})
 }
 
 func NewPermissionSet(raw map[string][]string) *PermissionSet {
