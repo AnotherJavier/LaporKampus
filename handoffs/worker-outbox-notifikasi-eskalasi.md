@@ -1,11 +1,11 @@
 # Outbox → notifikasi in-app + eskalasi SLA (FR-10, FR-11)
 
-Status: DITUNDA (deploy) · Service: app/service, app/repository, worker · Diperbarui: 2026-12-08 17:20
+Status: DITUNDA (merge PR #42) · Service: app/service, app/repository, worker · Diperbarui: 2026-12-08 18:10
 
 ## Sedang dikerjakan
-Tak ada lagi. I1–I3 selesai di kode, terverifikasi, dan sudah di-commit
-(`feat(irsad): eskalasi SLA tiket (FR-11) ...`). Satu-satunya langkah tersisa:
-push branch `feat/irsad/outbox-notifications-escalation` lalu buka PR.
+Tak ada lagi. I1–I3 selesai, terverifikasi, di-commit, di-push, dan PR sudah
+dibuka: https://github.com/AnotherJavier/LaporKampus/pull/42
+(`feat/irsad/outbox-notifications-escalation` → `main`, 41 file, +4717/−90).
 
 ## Status terakhir
 - I1: relay, sender, repository (recipient/outbox-relay/notification), payload
@@ -36,8 +36,8 @@ push branch `feat/irsad/outbox-notifications-escalation` lalu buka PR.
 - Uji E2E pakai `asynq.NewServer` sungguhan (bukan mock) — `REQUIRE_REDIS=1`.
 
 ## Langkah berikutnya
-1. [ ] `git push -u origin feat/irsad/outbox-notifications-escalation` + buka PR.
-2. [ ] Setelah merge: tutup handoff ini (hapus file).
+1. [ ] Tunggu review/merge PR #42.
+2. [ ] Setelah merge: hapus file handoff ini (perhatikan catatan di `docs/CONTRACTS_N1_EXTENDED.md`).
 
 ## Jangan lakukan
 - Jangan menambah dependency baru ke `NewOutboxRelay`/`NewNotificationSender`/
