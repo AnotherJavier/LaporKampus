@@ -120,24 +120,31 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 		}
 	}
 
-	mongoDB := mongoClient.Database(config.GetEnv("MONGO_DATABASE", "lapor_kampus"))
-	csatRepo := repository.NewCSATRepository(mongoDB)
-	indexCtx, cancelIndex := context.WithTimeout(ctx, 5*time.Second)
-	err = csatRepo.EnsureIndexes(indexCtx)
-	cancelIndex()
-	if err != nil {
-		closeDeps()
-		logger.Error("gagal menyiapkan indeks CSAT MongoDB", slog.String("error", err.Error()))
-		return nil, nil
-	}
-
 	jwtManager := helper.NewJWTManager(jwtCfg.Secret, jwtCfg.Issuer, jwtCfg.AccessTTL)
 	userRepo := repository.NewUserRepository(pool)
 	refreshRepo := repository.NewRefreshTokenRepository(pool)
+	jwtManager.SetTokenVersionChecker(userRepo)
 	authService := service.NewAuthService(userRepo, refreshRepo, jwtManager, jwtCfg.RefreshTTL)
+	userService := service.NewUserService(userRepo, refreshRepo)
+
+	mongoDB := mongoClient.Database(config.GetEnv("MONGO_DATABASE", "lapor_kampus"))
+	messageRepo := repository.NewMessageRepository(mongoDB)
+	csatRepo := repository.NewCSATRepository(mongoDB)
+	indexCtx, cancelIndex := context.WithTimeout(ctx, 10*time.Second)
+	err = messageRepo.EnsureIndexes(indexCtx)
+	if err == nil {
+		err = csatRepo.EnsureIndexes(indexCtx)
+	}
+	cancelIndex()
+	if err != nil {
+		closeDeps()
+		logger.Error("gagal menyiapkan index MongoDB", slog.String("error", err.Error()))
+		return nil, nil
+	}
 
 	categoryRepo := repository.NewCategoryRepository(pool)
 	ticketRepo := repository.NewTicketRepository(pool)
+	messageService := service.NewMessageService(ticketRepo, messageRepo)
 	txManager := repository.NewTxManager(pool)
 
 	// Satu use case tiket menulis tiket, event audit, dan outbox sekaligus;
@@ -165,8 +172,10 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 		JWT:         jwtManager,
 		Permissions: helper.DefaultPermissionSet(),
 		Auth:        authService,
+		User:        userService,
 		Category:    categoryService,
 		Ticket:      ticketService,
+		Message:     messageService,
 		CSAT:        csatService,
 		AppName:     config.GetEnv("APP_NAME", "LaporKampus"),
 		Env:         config.GetEnv("APP_ENV", "development"),

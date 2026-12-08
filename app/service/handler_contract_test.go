@@ -10,4 +10,6 @@ import (
 var (
 	_ route.TicketHandler   = (*service.TicketService)(nil)
 	_ route.CategoryHandler = (*service.CategoryService)(nil)
+	_ route.UserHandler     = (*service.UserService)(nil)
+	_ route.MessageHandler  = (*service.MessageService)(nil)
 )
