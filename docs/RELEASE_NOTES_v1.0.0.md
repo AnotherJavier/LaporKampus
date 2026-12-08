@@ -29,7 +29,7 @@ SLA, audit tiket, serta health/readiness.
 
 ## Perbaikan penting
 
-Empat bug produksi ditemukan dan diperbaiki selama pengembangan; rincian
+Lima bug produksi ditemukan dan diperbaiki selama pengembangan; rincian
 lengkap ada di [CHANGELOG_FIXES.md](../CHANGELOG_FIXES.md).
 
 | Fix | Ringkasan |
@@ -38,6 +38,7 @@ lengkap ada di [CHANGELOG_FIXES.md](../CHANGELOG_FIXES.md).
 | #2 | Opsi Asynq (`Queue`, `TaskID`, `MaxRetry`) diberikan ke `Enqueue`, bukan `NewTask` |
 | #3 | Eskalasi memakai `SELECT ... FOR UPDATE` sehingga dua eskalasi paralel tidak lolos cooldown |
 | #4 | Outbox memakai 6 percobaan total agar selang backoff 6 jam benar-benar terpakai |
+| #5 | Agen lama tetap menerima notifikasi eskalasi meskipun tiket sudah diambil alih supervisor |
 
 ## Verifikasi rilis
 
@@ -53,7 +54,8 @@ lengkap ada di [CHANGELOG_FIXES.md](../CHANGELOG_FIXES.md).
   `404`, validasi query, paginasi keyset, mark-read idempoten, dan read-all.
 - **N3 — rantai SLA**: `sla:scan` → eskalasi otomatis → outbox → relay →
   `notification:send` → baris notifikasi, termasuk idempoten, cooldown, dan
-  tiket `RESOLVED` yang dilewati.
+  tiket `RESOLVED` yang dilewati. Penerima `ticket.escalated` mencakup agen
+  lama, supervisor, dan admin (dengan dedupe dan pengecualian aktor).
 - **Demo end-to-end** (`make demo`): notifikasi tiket baru dan penugasan
   sampai dalam hitungan detik, CSAT `201`/`409`, eskalasi `HIGH` tanpa
   mengubah `due_at`, dasbor menghitung resolved/on-time/CSAT, dan login
