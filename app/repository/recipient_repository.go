@@ -46,10 +46,11 @@ func (r *recipientRepository) ActiveByIDs(ctx context.Context, ids []int) ([]int
 	}
 
 	// pgx mengirim []int32 sebagai int4[], sama dengan tipe kolom users.id,
-	// sehingga tidak butuh cast tambahan.
+	// sehingga tidak butuh cast tambahan. users.id adalah int4 (32-bit) di
+	// skema, jadi nilai yang masuk selalu di kisaran aman int32.
 	values := make([]int32, 0, len(ids))
 	for _, id := range ids {
-		values = append(values, int32(id))
+		values = append(values, int32(id)) //nolint:gosec // G115: users.id int4
 	}
 
 	const query = `SELECT id FROM users WHERE is_active AND id = ANY($1) ORDER BY id`

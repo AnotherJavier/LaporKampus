@@ -205,8 +205,7 @@ func TestEscalateTiketSelesaiDitolak(t *testing.T) {
 			resp := f.base.request(http.MethodPost, "/tickets/7/escalate", escalateBody(t, validReason, nil))
 			f.base.expectStatus(resp, 422)
 
-			var body model.ErrorResponse
-			body = decodeBody[model.ErrorResponse](t, resp)
+			body := decodeBody[model.ErrorResponse](t, resp)
 			if body.Code != helper.CodeInvalidTransition {
 				t.Fatalf("kode = %q, ingin %q", body.Code, helper.CodeInvalidTransition)
 			}
@@ -228,8 +227,7 @@ func TestEscalateCooldownManualSatuJam(t *testing.T) {
 	resp := f.base.request(http.MethodPost, "/tickets/7/escalate", escalateBody(t, validReason, nil))
 	f.base.expectStatus(resp, 409)
 
-	var body model.ErrorResponse
-	body = decodeBody[model.ErrorResponse](t, resp)
+	body := decodeBody[model.ErrorResponse](t, resp)
 	if body.Code != helper.CodeEscalationCooldown {
 		t.Fatalf("kode = %q, ingin %q", body.Code, helper.CodeEscalationCooldown)
 	}
@@ -288,8 +286,7 @@ func TestEscalateAlasanTerlaluPendek(t *testing.T) {
 	resp := f.base.request(http.MethodPost, "/tickets/7/escalate", escalateBody(t, "pendek", nil))
 	f.base.expectStatus(resp, 422)
 
-	var body model.ErrorResponse
-	body = decodeBody[model.ErrorResponse](t, resp)
+	body := decodeBody[model.ErrorResponse](t, resp)
 	if body.Code != helper.CodeValidation {
 		t.Fatalf("kode = %q, ingin %q", body.Code, helper.CodeValidation)
 	}
