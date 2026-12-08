@@ -17,7 +17,7 @@ Pekerjaan yang masih berjalan ada di `handoffs/`; pengetahuan selesai ada di `do
 | Verifikasi | Uji E2E `TestOutboxRelayPipelineNotifikasiE2E` (`REQUIRE_REDIS=1`): satu baris outbox bertiga penerima → relay fan-out → server Asynq sungguhan → tiga baris `notifications`, status `processed_at` terisi. Sebelum fix task tidak pernah sampai ke handler di queue `notifications`. |
 | Pelajaran | Variadic `...Option` di signature `Enqueue` adalah satu-satunya titik yang benar; `NewTask` menerima `...Option` **tidak**. Compiler tidak menangkap opsi yang dikirim ke fungsi yang tidak menerimanya bila tipe parameternya variadic `any`. Saat menulis uji, bandingkan efek (queue tujuan, retry count), bukan sekadar "task berhasil dibuat". |
 | Log Keyword | `asynq.NewTask`, `asynq.Queue`, `asynq.TaskID`, `asynq.MaxRetry`, `notification:send`, `QueueNotifications`, `enqueue notifikasi` |
-| Deploy | BELUM — masih di working tree branch `feat/irsad/outbox-notifications-escalation` |
+| Deploy | BELUM MERGE — di branch `feat/irsad/outbox-notifications-escalation`, PR #42; seluruh CI hijau di run 48038095495 |
 
 ---
 
@@ -33,4 +33,4 @@ Pekerjaan yang masih berjalan ada di `handoffs/`; pengetahuan selesai ada di `do
 | Verifikasi | `TestEscalatePrioritasRequestTidakBolehMenurunkan` (request LOW pada tiket HIGH → HIGH, bukan URGENT) dan `TestEscalatePrioritasRequestDipakai` (request URGENT pada tiket LOW → URGENT). `go test ./app/service/` hijau, 16 uji eskalasi lulus; uji integrasi endpoint FR-11 juga hijau. |
 | Pelajaran | Guard berupa `if` yang membiarkan nilai default berlaku adalah sumber bug senyap: "tidak memenuhi syarat" tidak sama dengan "tidak terjadi apa-apa". Tulis sebagai transformasi nilai akhir (`to = max(to, from)`), bukan sebagai penjagaan atas dua nilai yang sudah dihitung lebih dulu. |
 | Log Keyword | `escalation`, `priority`, `nextPriority`, `rank[*req]`, `ESCALATION`, `prioritas turun`, `URGENT` |
-| Deploy | BELUM — masih di working tree branch `feat/irsad/outbox-notifications-escalation` |
+| Deploy | BELUM MERGE — di branch `feat/irsad/outbox-notifications-escalation`, PR #42; seluruh CI hijau di run 48038095495 |

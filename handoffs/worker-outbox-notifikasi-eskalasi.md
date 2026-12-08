@@ -12,6 +12,8 @@ main sudah diatasi lewat merge commit `c97a4fe`.
 - CI penuh lulus di run `48038095495` (setelah merge): `Lint, Vet, Test & Build`
   (termasuk `go test -race -shuffle=on`), `golangci-lint`, `govulncheck`,
   dan `Integration Test` — semua hijau.
+- Temuan lint dari run sebelumnya (S1021 × 3 di `escalation_test.go`,
+  G115 int→int32 di `recipient_repository.go`) diperbaiki di commit `2a57ae4`.
 - Uji lokal (di mesin, tanpa `gcc` sehingga `-race` hanya jalan di CI):
   `go test ./...` hijau, `go vet ./...` bersih,
   `go test -tags=integration ./tests/integration/` hijau.
