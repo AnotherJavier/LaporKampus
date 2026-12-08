@@ -2,6 +2,7 @@ package helper
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"strconv"
 	"strings"
@@ -46,4 +47,49 @@ func DecodeCursor(encoded string) (model.Cursor, error) {
 	}
 
 	return model.Cursor{CreatedAt: time.Unix(0, nanos).UTC(), ID: id}, nil
+}
+
+// EncodeMessageCursor menyusun cursor pesan tiket. Kuncinya tetap
+// (created_at,id), tetapi ID pesan berupa ObjectID MongoDB sehingga bagian
+// kedua cursor adalah string, bukan angka.
+func EncodeMessageCursor(createdAt time.Time, id string) string {
+	raw := strconv.FormatInt(createdAt.UTC().UnixNano(), 10) + "|" + id
+	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+}
+
+// DecodeMessageCursor memvalidasi bentuk cursor sebelum menyentuh MongoDB.
+// ID pesan harus ObjectID hex 24 karakter agar repository tidak perlu
+// membedakan cursor rusak dari kegagalan database.
+func DecodeMessageCursor(encoded string) (model.TicketMessageCursor, error) {
+	if strings.TrimSpace(encoded) == "" {
+		return model.TicketMessageCursor{}, ErrInvalidCursor
+	}
+
+	decoded, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		return model.TicketMessageCursor{}, ErrInvalidCursor
+	}
+
+	parts := strings.Split(string(decoded), "|")
+	if len(parts) != 2 {
+		return model.TicketMessageCursor{}, ErrInvalidCursor
+	}
+
+	nanos, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil {
+		return model.TicketMessageCursor{}, ErrInvalidCursor
+	}
+
+	id := parts[1]
+	if len(id) != 24 {
+		return model.TicketMessageCursor{}, ErrInvalidCursor
+	}
+	if _, err := hex.DecodeString(id); err != nil {
+		return model.TicketMessageCursor{}, ErrInvalidCursor
+	}
+
+	return model.TicketMessageCursor{
+		CreatedAt: time.Unix(0, nanos).UTC(),
+		ID:        strings.ToLower(id),
+	}, nil
 }
