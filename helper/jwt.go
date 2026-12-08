@@ -1,6 +1,7 @@
 package helper
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strconv"
@@ -14,7 +15,14 @@ import (
 var (
 	ErrInvalidToken = errors.New("token tidak valid")
 	ErrExpiredToken = errors.New("token sudah kedaluwarsa")
+	ErrTokenRevoked = errors.New("token sudah dicabut")
 )
+
+// TokenVersionChecker membaca versi token terbaru milik pengguna. Middleware
+// memakai antarmuka ini agar helper tidak bergantung pada package repository.
+type TokenVersionChecker interface {
+	TokenVersion(ctx context.Context, userID int) (int, error)
+}
 
 const (
 	tokenTypeAccess  = "access"
@@ -24,6 +32,7 @@ const (
 type accessClaims struct {
 	Username  string `json:"username"`
 	Role      string `json:"role"`
+	Version   int    `json:"ver"`
 	TokenType string `json:"typ"`
 	jwt.RegisteredClaims
 }
@@ -38,19 +47,33 @@ type JWTManager struct {
 	secret    []byte
 	issuer    string
 	accessTTL time.Duration
+	versions  TokenVersionChecker
 }
 
 func NewJWTManager(secret, issuer string, accessTTL time.Duration) *JWTManager {
 	return &JWTManager{secret: []byte(secret), issuer: issuer, accessTTL: accessTTL}
 }
 
+// SetTokenVersionChecker mengaktifkan pencabutan access token. Tanpa checker,
+// Parse tetap berjalan (dipakai unit test kontrak route).
+func (m *JWTManager) SetTokenVersionChecker(checker TokenVersionChecker) {
+	m.versions = checker
+}
+
 func (m *JWTManager) AccessTTL() time.Duration { return m.accessTTL }
 
-func (m *JWTManager) GenerateAccess(userID int, username, role string) (string, error) {
+// GenerateAccess menerima versi token opsional agar pemanggil lama tetap
+// kompatibel; auth service selalu mengirim versi terbaru dari database.
+func (m *JWTManager) GenerateAccess(userID int, username, role string, tokenVersion ...int) (string, error) {
+	version := 0
+	if len(tokenVersion) > 0 {
+		version = tokenVersion[0]
+	}
 	now := time.Now()
 	claims := accessClaims{
 		Username:  username,
 		Role:      role,
+		Version:   version,
 		TokenType: tokenTypeAccess,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   strconv.Itoa(userID),
@@ -107,10 +130,33 @@ func (m *JWTManager) Parse(tokenString string) (model.AuthUser, error) {
 		return model.AuthUser{}, ErrInvalidToken
 	}
 	return model.AuthUser{
-		UserID:   userID,
-		Username: claims.Username,
-		Role:     claims.Role,
+		UserID:       userID,
+		Username:     claims.Username,
+		Role:         claims.Role,
+		TokenVersion: claims.Version,
 	}, nil
+}
+
+// ValidateAccess memvalidasi tanda tangan/expiry lalu membandingkan klaim
+// versi dengan database. Perbandingan ini yang membuat perubahan peran atau
+// penonaktifan akun langsung mencabut access token yang masih beredar.
+func (m *JWTManager) ValidateAccess(ctx context.Context, tokenString string) (model.AuthUser, error) {
+	user, err := m.Parse(tokenString)
+	if err != nil {
+		return model.AuthUser{}, err
+	}
+	if m.versions == nil {
+		return user, nil
+	}
+
+	version, err := m.versions.TokenVersion(ctx, user.UserID)
+	if err != nil {
+		return model.AuthUser{}, fmt.Errorf("%w: cek versi token: %v", ErrInvalidToken, err)
+	}
+	if version != user.TokenVersion {
+		return model.AuthUser{}, ErrTokenRevoked
+	}
+	return user, nil
 }
 
 func (m *JWTManager) ParseRefresh(tokenString string) (int, string, error) {

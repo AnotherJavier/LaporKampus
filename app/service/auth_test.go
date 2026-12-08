@@ -88,6 +88,7 @@ func (f *fakeUserRepo) UpdateRole(_ context.Context, id int, role string) (model
 		return model.User{}, repository.ErrNotFound
 	}
 	user.Role = role
+	user.TokenVersion++
 	f.users[id] = user
 	return toUser(user), nil
 }
@@ -98,16 +99,74 @@ func (f *fakeUserRepo) SetActive(_ context.Context, id int, active bool) (model.
 		return model.User{}, repository.ErrNotFound
 	}
 	user.IsActive = active
+	user.TokenVersion++
 	f.users[id] = user
 	return toUser(user), nil
 }
 
-func (f *fakeUserRepo) List(_ context.Context, _ model.ListQuery) ([]model.User, int, error) {
+func (f *fakeUserRepo) UpdateGuarded(_ context.Context, user model.UserCredential) (model.User, error) {
+	current, ok := f.users[user.ID]
+	if !ok {
+		return model.User{}, repository.ErrNotFound
+	}
+	for id, existing := range f.users {
+		if id == user.ID {
+			continue
+		}
+		if existing.Username == user.Username || existing.Email == user.Email {
+			return model.User{}, repository.ErrDuplicate
+		}
+	}
+	if current.Role == model.RoleAdmin && current.IsActive &&
+		(user.Role != model.RoleAdmin || !user.IsActive) {
+		activeAdmins := 0
+		for _, other := range f.users {
+			if other.Role == model.RoleAdmin && other.IsActive {
+				activeAdmins++
+			}
+		}
+		if activeAdmins <= 1 {
+			return model.User{}, repository.ErrLastAdmin
+		}
+	}
+	if current.Role != user.Role || current.IsActive != user.IsActive {
+		user.TokenVersion = current.TokenVersion + 1
+	} else {
+		user.TokenVersion = current.TokenVersion
+	}
+	user.CreatedAt = current.CreatedAt
+	f.users[user.ID] = user
+	return toUser(user), nil
+}
+
+func (f *fakeUserRepo) TokenVersion(_ context.Context, id int) (int, error) {
+	user, ok := f.users[id]
+	if !ok {
+		return 0, repository.ErrNotFound
+	}
+	return user.TokenVersion, nil
+}
+
+func (f *fakeUserRepo) List(_ context.Context, query model.CursorQuery) ([]model.User, bool, error) {
 	users := make([]model.User, 0, len(f.users))
 	for _, user := range f.users {
+		if query.Role != nil && user.Role != *query.Role {
+			continue
+		}
+		if query.IsActive != nil && user.IsActive != *query.IsActive {
+			continue
+		}
 		users = append(users, toUser(user))
 	}
-	return users, len(users), nil
+	limit := query.Limit
+	if limit < 1 {
+		limit = 10
+	}
+	hasMore := len(users) > limit
+	if hasMore {
+		users = users[:limit]
+	}
+	return users, hasMore, nil
 }
 
 // fakeTokenRepo menyimpan refresh token berdasarkan hash, seperti PostgreSQL.

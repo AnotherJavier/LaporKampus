@@ -25,6 +25,8 @@ var (
 	ErrAgentCapacity = errors.New("kapasitas tiket aktif agen penuh")
 	// ErrStateConflict dikembalikan ketika transisi status tiket tidak sesuai dengan status saat ini.
 	ErrStateConflict = errors.New("konflik status tiket")
+	// ErrLastAdmin dikembalikan ketika perubahan akan menyisakan nol admin aktif.
+	ErrLastAdmin = errors.New("admin aktif terakhir tidak boleh dihapus")
 )
 
 // DBTX menyatukan eksekusi query pada *pgxpool.Pool dan pgx.Tx sehingga
@@ -53,7 +55,13 @@ type UserRepository interface {
 	FindByEmail(ctx context.Context, email string) (model.UserCredential, error)
 	UpdateRole(ctx context.Context, id int, role string) (model.User, error)
 	SetActive(ctx context.Context, id int, isActive bool) (model.User, error)
-	List(ctx context.Context, query model.ListQuery) ([]model.User, int, error)
+	// UpdateGuarded mengganti field profil dan menolak perubahan yang
+	// menyisakan nol admin aktif. Implementasi PostgreSQL mengunci baris admin
+	// sehingga dua request paralel tidak sama-sama lolos.
+	UpdateGuarded(ctx context.Context, user model.UserCredential) (model.User, error)
+	// TokenVersion dipakai middleware untuk mencabut access token lama.
+	TokenVersion(ctx context.Context, id int) (int, error)
+	List(ctx context.Context, query model.CursorQuery) ([]model.User, bool, error)
 }
 
 // RefreshTokenRepository mendefinisikan kontrak akses data refresh token.

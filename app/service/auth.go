@@ -211,7 +211,8 @@ func (s *AuthService) Me(c *fiber.Ctx) error {
 }
 
 func (s *AuthService) issueTokens(ctx context.Context, credential model.UserCredential) (model.TokenPair, error) {
-	accessToken, err := s.jwt.GenerateAccess(credential.ID, credential.Username, credential.Role)
+	accessToken, err := s.jwt.GenerateAccess(credential.ID, credential.Username, credential.Role,
+		credential.TokenVersion)
 	if err != nil {
 		return model.TokenPair{}, err
 	}

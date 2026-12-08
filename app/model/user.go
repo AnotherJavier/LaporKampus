@@ -20,7 +20,18 @@ type UserCredential struct {
 	PasswordHash string
 	Role         string
 	IsActive     bool
+	TokenVersion int
 	CreatedAt    time.Time
+}
+
+// IsValidRole membatasi peran ke empat nilai yang dikenal mesin otorisasi.
+func IsValidRole(role string) bool {
+	switch role {
+	case RoleMahasiswa, RoleAgen, RoleSupervisor, RoleAdmin:
+		return true
+	default:
+		return false
+	}
 }
 
 type CreateUserRequest struct {

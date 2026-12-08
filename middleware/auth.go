@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"time"
@@ -20,13 +21,21 @@ func RequireAuth(jwtManager *helper.JWTManager) fiber.Handler {
 			return helper.Unauthorized("header Authorization tidak ada atau salah bentuk")
 		}
 
-		authUser, err := jwtManager.Parse(token)
+		ctx, cancel := context.WithTimeout(c.UserContext(), 2*time.Second)
+		defer cancel()
+
+		authUser, err := jwtManager.ValidateAccess(ctx, token)
 		if err != nil {
 			c.Set("WWW-Authenticate", `Bearer realm="api"`)
-			if errors.Is(err, helper.ErrExpiredToken) {
+			switch {
+			case errors.Is(err, helper.ErrExpiredToken):
 				return helper.Unauthorized("access token kedaluwarsa")
+			case errors.Is(err, helper.ErrTokenRevoked):
+				return helper.NewError(fiber.StatusUnauthorized, "TOKEN_REVOKED",
+					"access token sudah dicabut, silakan login ulang")
+			default:
+				return helper.Unauthorized("access token tidak valid")
 			}
-			return helper.Unauthorized("access token tidak valid")
 		}
 
 		c.Locals(helper.LocalsAuthUser, authUser)
