@@ -98,6 +98,12 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 		return nil, nil
 	}
 
+	dashboardLoc, err := service.LoadDashboardTimezone(config.GetEnv("APP_TIMEZONE", service.DefaultDashboardTimezone))
+	if err != nil {
+		logger.Error("konfigurasi timezone dasbor tidak valid", slog.String("error", err.Error()))
+		return nil, nil
+	}
+
 	pool, err := database.NewPool(ctx)
 	if err != nil {
 		logger.Error("gagal terhubung ke PostgreSQL", slog.String("error", err.Error()))
@@ -166,6 +172,10 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 	)
 	csatService := service.NewCSATService(ticketRepo, csatRepo)
 
+	// FR-13: Dasbor dan laporan kepatuhan SLA.
+	dashboardRepo := repository.NewDashboardRepository(pool)
+	dashboardService := service.NewDashboardService(dashboardRepo, csatRepo, dashboardLoc)
+
 	deps := route.Dependencies{
 		Pool:        pool,
 		Mongo:       mongoClient,
@@ -177,6 +187,7 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 		Ticket:      ticketService,
 		Message:     messageService,
 		CSAT:        csatService,
+		Dashboard:   dashboardService,
 		AppName:     config.GetEnv("APP_NAME", "LaporKampus"),
 		Env:         config.GetEnv("APP_ENV", "development"),
 		Version:     config.Version,
