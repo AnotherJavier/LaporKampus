@@ -1,49 +1,48 @@
 # Outbox → notifikasi in-app + eskalasi SLA (FR-10, FR-11)
 
-Status: BERJALAN · Service: app/service, app/repository, worker · Diperbarui: 2026-12-08
+Status: DITUNDA (deploy) · Service: app/service, app/repository, worker · Diperbarui: 2026-12-08 17:20
 
 ## Sedang dikerjakan
-I1 + I2 tuntas di kode, menunggu commit. I3 (eskalasi SLA) belum dimulai.
+Tak ada lagi. I1–I3 selesai di kode, terverifikasi, dan sudah di-commit
+(`feat(irsad): eskalasi SLA tiket (FR-11) ...`). Satu-satunya langkah tersisa:
+push branch `feat/irsad/outbox-notifications-escalation` lalu buka PR.
 
 ## Status terakhir
 - I1: relay, sender, repository (recipient/outbox-relay/notification), payload
   producer, `MessageService`, `config/queue.go`, `main.go`, `worker.go`.
 - I2: `service/notification.go` (List/UnreadCount/MarkRead/MarkAllRead),
-  `helper.Encode/DecodeNotificationCursor`, `helper.ParamInt64`,
-  `Dependencies.Notification` terisi, 13 kasus uji lulus.
-- Koreksi penerima pesan: fallback tanpa assignee = supervisor saja (kontrak §1).
-- Verifikasi: `go build ./...`, `go vet ./app/...`, `gofmt -l` bersih;
-  `go test ./...` hijau (service ~5,3s). Uji integrasi Redis/Postgres BELUM.
-- `app/repository` tanpa test: SQL relay & notifikasi belum pernah dijalankan
-  ke Postgres sungguhan; alur relay → Asynq → tabel notifikasi belum diuji E2E.
+  `helper.Encode/DecodeNotificationCursor`, `helper.ParamInt64`.
+- I3: `service/escalation.go` (manual `POST /tickets/:id/escalate` + `HandleScan`),
+  repository eskalasi, `Dependencies.Escalation`, scheduler Asynq `sla:scan`
+  unique 55s, `helper.CodeEscalationCooldown` (409), dan
+  `UpdateOnEscalation` (guard prioritas + status, ganti assignee hanya bila
+  pemegang bukan supervisor).
+- Uji (2026-12-08): 12 relay + 5 sender + 4 fan-out (unit), 3 endpoint + 5
+  repository eskalasi + 1 rollback atomik + 6 repository notification/outbox
+  (integrasi), 1 E2E relay→Asynq→notifications (skip tanpa `REQUIRE_REDIS`).
+  `go test ./...` hijau (166 unit `app/service`);
+  `go test -tags=integration ./tests/integration/` hijau (40, ±15 s).
+- Bug ditemukan & diperbaiki di sesi ini: opsi Asynq (`Queue`, `TaskID`,
+  `MaxRetry`) sebelumnya diberikan ke `asynq.NewTask` (yang tidak menerima
+  opsi) sehingga diabaikan; kini dipindah ke `Enqueue`.
 - Kontrak: `docs/CONTRACTS_N1_EXTENDED.md` §1 (FR-10) dan §2 (FR-11).
 
 ## Keputusan penting
-- Penerima dihitung producer (sebelum transaksi), dibekukan di `recipient_ids`;
-  relay tidak menghitung ulang.
-- `MessageService` menulis outbox SETELAH Mongo sukses (tanpa transaksi lintas DB);
-  gagal tulis outbox hanya di-log, respons tetap 201.
-- Claim relay memakai lease `available_at = now+1m` di dalam UPDATE ... SKIP LOCKED.
-- Task Asynq `TaskID = notification:send:<outbox>:<user>`; konflik ID dianggap sukses.
-- `UpdateStatus` memakai satu `occurredAt` untuk payload dan `resolved_at`.
+- Penerima dihitung producer, dibekukan di `recipient_ids` payload.
+- Claim relay memakai lease `available_at = now+1m` di `UPDATE ... SKIP LOCKED`.
+- `TaskID = notification:send:<outbox>:<user>`; konflik ID dianggap sukses.
+- Prioritas eskalasi: request dipakai apa adanya, ditolak turun ke bawah
+  prioritas saat ini; auto-increment hanya bila request tak menyertakan prioritas.
+- Uji E2E pakai `asynq.NewServer` sungguhan (bukan mock) — `REQUIRE_REDIS=1`.
 
 ## Langkah berikutnya
-1. [ ] Commit I1 + I2 (termasuk folder `handoffs/`).
-2. [ ] I3 — mulai dari repository eskalasi (masih interface saja):
-   - implementasi Postgres `Create`/`FindDue`/`LastAutomaticAt`/
-     `FindLeastLoadedSupervisor` atas migrasi `000004`;
-   - perluas `TicketTxRepos` agar memuat `Escalations` (transaksi atomik
-     eskalasi + ubah prioritas/assignee);
-   - konstanta `ESCALATION_COOLDOWN` di `helper/errors.go` (409);
-   - service eskalasi manual + handler `sla:scan` di worker
-     (`asynq.Unique(55*time.Second)`).
-3. [ ] Uji integrasi dengan Redis/Postgres sungguhan (relay → Asynq → tabel
-   notifikasi, lalu jalur eskalasi).
+1. [ ] `git push -u origin feat/irsad/outbox-notifications-escalation` + buka PR.
+2. [ ] Setelah merge: tutup handoff ini (hapus file).
 
 ## Jangan lakukan
-- Jangan menambah dependency baru ke `service.NewOutboxRelay`/`NewNotificationSender`
-  tanpa memperbarui kedua `main.go` dan `worker.go` serta test fixture.
+- Jangan menambah dependency baru ke `NewOutboxRelay`/`NewNotificationSender`/
+  `NewEscalationService` tanpa memperbarui `main.go`, `worker.go`, dan fixture uji.
 - Jangan menghitung penerima di relay: payload adalah sumber kebenaran.
-- Jangan menulis outbox tiket.created sebelum baris tiket ada (butuh ID/kode).
-- Jangan register grup `/notifications` dengan dep nil — `registerNotifications`
-  early-return dan route diam-diam hilang.
+- Jangan register opsi Asynq di `asynq.NewTask`; hanya `Enqueue` yang menerimanya.
+- Uji E2E butuh Redis (env `REDIS_ADDR`/`REDIS_DB`); tanpa `REQUIRE_REDIS`
+  uji dilewati, bukan gagal.

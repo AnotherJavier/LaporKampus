@@ -147,12 +147,12 @@ func (r *OutboxRelay) process(ctx context.Context, event model.OutboxEvent) (int
 			return enqueued, fmt.Errorf("susun job notifikasi: %w", err)
 		}
 
-		task := asynq.NewTask(model.TaskSendNotification, job,
+		task := asynq.NewTask(model.TaskSendNotification, job)
+		if _, err := r.enqueuer.Enqueue(task,
 			asynq.Queue(model.QueueNotifications),
 			asynq.TaskID(fmt.Sprintf("notification:send:%d:%d", event.ID, recipientID)),
 			asynq.MaxRetry(5),
-		)
-		if _, err := r.enqueuer.Enqueue(task); err != nil {
+		); err != nil {
 			// TaskID yang sama sudah ada berarti percobaan sebelumnya berhasil
 			// sebagian; anggap sukses agar relay tidak mengulang selamanya.
 			if isTaskConflict(err) {

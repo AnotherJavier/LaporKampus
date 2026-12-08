@@ -11,9 +11,10 @@ import (
 // database, sehingga service dapat menulis tiket, event audit, dan outbox
 // secara atomik tanpa menyentuh pgx.Tx.
 type TicketTxRepos struct {
-	Tickets repository.TicketRepository
-	Events  repository.TicketEventRepository
-	Outbox  repository.TicketOutboxRepository
+	Tickets     repository.TicketRepository
+	Events      repository.TicketEventRepository
+	Outbox      repository.TicketOutboxRepository
+	Escalations repository.EscalationRepository
 }
 
 // TicketTxRunner menjalankan fn di dalam satu transaksi. Implementasi nyata

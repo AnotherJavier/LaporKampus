@@ -220,6 +220,43 @@ func (r *ticketRepository) UpdateStatus(
 	return updated, nil
 }
 
+func (r *ticketRepository) UpdateOnEscalation(
+	ctx context.Context,
+	ticketID int,
+	fromPriority, toPriority model.TicketPriority,
+	supervisorID *int,
+) (model.Ticket, error) {
+	// Assignee hanya diganti bila tiket masih dipegang non-supervisor. Kondisi
+	// ini dievaluasi di dalam UPDATE, bukan di service, agar keputusan memakai
+	// keadaan baris yang sedang dikunci — bukan pembacaan sebelum transaksi.
+	const query = `
+		UPDATE tickets AS t
+		SET priority = $3,
+		    assignee_id = CASE
+		        WHEN $4::integer IS NULL THEN t.assignee_id
+		        WHEN EXISTS (
+		            SELECT 1 FROM users AS u
+		            WHERE u.id = t.assignee_id AND u.role = 'supervisor'
+		        ) THEN t.assignee_id
+		        ELSE $4::integer
+		    END,
+		    updated_at = NOW()
+		WHERE t.id = $1
+		  AND t.priority = $2
+		  AND t.status IN ('OPEN', 'ASSIGNED', 'IN_PROGRESS', 'WAITING_USER')
+		RETURNING ` + ticketColumns
+
+	updated, err := scanTicket(r.db.QueryRow(ctx, query, ticketID, fromPriority, toPriority, supervisorID))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.Ticket{}, ErrStateConflict
+		}
+		return model.Ticket{}, fmt.Errorf("update ticket on escalation: %w", err)
+	}
+
+	return updated, nil
+}
+
 type ticketScanner interface {
 	Scan(dest ...any) error
 }

@@ -350,9 +350,10 @@ func TestCSATEndpoint_EndToEndAndConcurrency(t *testing.T) {
 	runTicketTx := func(txCtx context.Context, fn func(service.TicketTxRepos) error) error {
 		return txManager.WithTx(txCtx, func(tx pgx.Tx) error {
 			return fn(service.TicketTxRepos{
-				Tickets: repository.NewTicketRepository(tx),
-				Events:  repository.NewTicketEventRepository(tx),
-				Outbox:  repository.NewTicketOutboxRepository(tx),
+				Tickets:     repository.NewTicketRepository(tx),
+				Events:      repository.NewTicketEventRepository(tx),
+				Outbox:      repository.NewTicketOutboxRepository(tx),
+				Escalations: repository.NewEscalationRepository(tx),
 			})
 		})
 	}
@@ -363,11 +364,13 @@ func TestCSATEndpoint_EndToEndAndConcurrency(t *testing.T) {
 		Mongo:       mongoClient,
 		JWT:         jwtMgr,
 		Permissions: helper.DefaultPermissionSet(),
-		Ticket:      service.NewTicketService(runTicketTx, catRepo, ticketRepo, 10),
-		CSAT:        service.NewCSATService(ticketRepo, csatRepo),
-		AppName:     "LaporKampus",
-		Env:         "test",
-		Version:     config.Version,
+		Ticket: service.NewTicketService(
+			runTicketTx, catRepo, ticketRepo, repository.NewRecipientRepository(pool), 10,
+		),
+		CSAT:    service.NewCSATService(ticketRepo, csatRepo),
+		AppName: "LaporKampus",
+		Env:     "test",
+		Version: config.Version,
 	})
 
 	ownerToken, err := jwtMgr.GenerateAccess(owner.ID, owner.Username, owner.Role)

@@ -157,9 +157,10 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 	runTicketTx := func(ctx context.Context, fn func(service.TicketTxRepos) error) error {
 		return txManager.WithTx(ctx, func(tx pgx.Tx) error {
 			return fn(service.TicketTxRepos{
-				Tickets: repository.NewTicketRepository(tx),
-				Events:  repository.NewTicketEventRepository(tx),
-				Outbox:  repository.NewTicketOutboxRepository(tx),
+				Tickets:     repository.NewTicketRepository(tx),
+				Events:      repository.NewTicketEventRepository(tx),
+				Outbox:      repository.NewTicketOutboxRepository(tx),
+				Escalations: repository.NewEscalationRepository(tx),
 			})
 		})
 	}
@@ -172,6 +173,9 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 	)
 	csatService := service.NewCSATService(ticketRepo, csatRepo)
 	notificationService := service.NewNotificationService(repository.NewNotificationRepository(pool))
+	escalationService := service.NewEscalationService(
+		runTicketTx, repository.NewEscalationRepository(pool), recipientRepo, logger,
+	)
 
 	deps := route.Dependencies{
 		Pool:         pool,
@@ -185,6 +189,7 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 		Message:      messageService,
 		CSAT:         csatService,
 		Notification: notificationService,
+		Escalation:   escalationService,
 		AppName:      config.GetEnv("APP_NAME", "LaporKampus"),
 		Env:          config.GetEnv("APP_ENV", "development"),
 		Version:      config.Version,

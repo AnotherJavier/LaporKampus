@@ -27,6 +27,7 @@ type fakeTicketRepo struct {
 	listFn         func(context.Context, model.TicketFilter) ([]model.Ticket, bool, error)
 	assignFn       func(context.Context, int, int, int) (model.Ticket, error)
 	updateStatusFn func(context.Context, int, model.TicketStatus, model.TicketStatus, *time.Time) (model.Ticket, error)
+	escalateFn     func(context.Context, int, model.TicketPriority, model.TicketPriority, *int) (model.Ticket, error)
 }
 
 func (f *fakeTicketRepo) Create(ctx context.Context, ticket model.Ticket) (model.Ticket, error) {
@@ -62,6 +63,15 @@ func (f *fakeTicketRepo) UpdateStatus(
 ) (model.Ticket, error) {
 	if f.updateStatusFn != nil {
 		return f.updateStatusFn(ctx, ticketID, from, to, resolvedAt)
+	}
+	return model.Ticket{}, repository.ErrNotFound
+}
+
+func (f *fakeTicketRepo) UpdateOnEscalation(
+	ctx context.Context, ticketID int, from, to model.TicketPriority, supervisorID *int,
+) (model.Ticket, error) {
+	if f.escalateFn != nil {
+		return f.escalateFn(ctx, ticketID, from, to, supervisorID)
 	}
 	return model.Ticket{}, repository.ErrNotFound
 }
@@ -128,13 +138,21 @@ func (f *fakeEventRepo) Create(_ context.Context, event model.TicketEvent) error
 // mengembalikan id yang diminta, meniru semua user sedang aktif.
 type fakeRecipientRepo struct {
 	roles  []int
+	byRole map[string][]int
 	active []int
 	err    error
 }
 
-func (f *fakeRecipientRepo) ActiveByRoles(_ context.Context, _ ...string) ([]int, error) {
+func (f *fakeRecipientRepo) ActiveByRoles(_ context.Context, roles ...string) ([]int, error) {
 	if f.err != nil {
 		return nil, f.err
+	}
+	if f.byRole != nil {
+		var ids []int
+		for _, role := range roles {
+			ids = append(ids, f.byRole[role]...)
+		}
+		return ids, nil
 	}
 	if f.roles == nil {
 		return []int{}, nil
@@ -150,6 +168,60 @@ func (f *fakeRecipientRepo) ActiveByIDs(_ context.Context, ids []int) ([]int, er
 		return f.active, nil
 	}
 	return ids, nil
+}
+
+// fakeEscalationRepo mengatur perilaku repository eskalasi per kasus uji.
+// Bawaannya tidak ada eskalasi sebelumnya dan tidak ada supervisor, sehingga
+// eskalasi tetap tercatat tanpa penggantian assignee.
+type fakeEscalationRepo struct {
+	createFn         func(context.Context, model.TicketEscalation) (model.TicketEscalation, error)
+	findDueFn        func(context.Context, time.Time, time.Time, int) ([]model.Ticket, error)
+	lastEscalationFn func(context.Context, int) (*time.Time, error)
+	supervisorFn     func(context.Context) (int, error)
+	isSupervisorFn   func(context.Context, int) (bool, error)
+	created          []model.TicketEscalation
+}
+
+func (f *fakeEscalationRepo) Create(
+	ctx context.Context, escalation model.TicketEscalation,
+) (model.TicketEscalation, error) {
+	if f.createFn != nil {
+		return f.createFn(ctx, escalation)
+	}
+	f.created = append(f.created, escalation)
+	return escalation, nil
+}
+
+func (f *fakeEscalationRepo) FindDue(
+	ctx context.Context, now, since time.Time, limit int,
+) ([]model.Ticket, error) {
+	if f.findDueFn != nil {
+		return f.findDueFn(ctx, now, since, limit)
+	}
+	return nil, nil
+}
+
+func (f *fakeEscalationRepo) LastEscalationAt(
+	ctx context.Context, ticketID int,
+) (*time.Time, error) {
+	if f.lastEscalationFn != nil {
+		return f.lastEscalationFn(ctx, ticketID)
+	}
+	return nil, nil
+}
+
+func (f *fakeEscalationRepo) FindLeastLoadedSupervisor(ctx context.Context) (int, error) {
+	if f.supervisorFn != nil {
+		return f.supervisorFn(ctx)
+	}
+	return 0, repository.ErrNotFound
+}
+
+func (f *fakeEscalationRepo) IsSupervisor(ctx context.Context, userID int) (bool, error) {
+	if f.isSupervisorFn != nil {
+		return f.isSupervisorFn(ctx, userID)
+	}
+	return false, nil
 }
 
 type outboxEntry struct {
@@ -182,6 +254,7 @@ type ticketFixture struct {
 	events        *fakeEventRepo
 	outbox        *fakeOutboxRepo
 	recipients    *fakeRecipientRepo
+	escalations   *fakeEscalationRepo
 	user          model.AuthUser
 	authenticated bool
 	now           time.Time
@@ -199,6 +272,7 @@ func newTicketFixture(t *testing.T) *ticketFixture {
 		events:        &fakeEventRepo{},
 		outbox:        &fakeOutboxRepo{},
 		recipients:    &fakeRecipientRepo{},
+		escalations:   &fakeEscalationRepo{},
 		authenticated: true,
 		user:          model.AuthUser{UserID: 1, Username: "uji", Role: model.RoleMahasiswa},
 		now:           time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC),
@@ -209,7 +283,10 @@ func newTicketFixture(t *testing.T) *ticketFixture {
 		if f.txErr != nil {
 			return f.txErr
 		}
-		return fn(TicketTxRepos{Tickets: f.tickets, Events: f.events, Outbox: f.outbox})
+		return fn(TicketTxRepos{
+			Tickets: f.tickets, Events: f.events, Outbox: f.outbox,
+			Escalations: f.escalations,
+		})
 	}
 
 	ticketSvc := NewTicketService(runTx, f.categories, f.tickets, f.recipients, 10)
