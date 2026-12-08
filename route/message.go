@@ -24,5 +24,6 @@ func registerMessages(api fiber.Router, deps Dependencies) {
 	requireAuth := middleware.RequireAuth(deps.JWT)
 	messages := api.Group("/tickets/:id/messages", requireAuth)
 	messages.Get("", deps.Message.List)
-	messages.Post("", middleware.RequireJSON, deps.Message.Create)
+	messages.Post("", middleware.RequireJSON,
+		deps.RateLimiter.Policy(middleware.RateLimitMessage), deps.Message.Create)
 }

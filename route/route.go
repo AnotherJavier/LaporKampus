@@ -10,6 +10,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 
 	"github.com/vyerru/lapor-kampus/helper"
+	"github.com/vyerru/lapor-kampus/middleware"
 )
 
 // Dependencies adalah kumpulan hal yang dibutuhkan handler.
@@ -29,6 +30,7 @@ type Dependencies struct {
 	Notification NotificationHandler
 	Escalation   EscalationHandler
 	Dashboard    DashboardHandler
+	RateLimiter  *middleware.RateLimiter
 
 	AppName string
 	Env     string
@@ -38,6 +40,10 @@ type Dependencies struct {
 
 func Register(app *fiber.App, deps Dependencies) {
 	api := app.Group("/api/v1")
+	// Global limiter dipasang sebelum route agar semua endpoint terkena
+	// kebijakan 300/menit (user) atau 60/menit (IP). Limiter sendiri
+	// mengecualikan /health dan /readyz.
+	api.Use(deps.RateLimiter.Global())
 
 	api.Get("/health", healthCheck(deps))
 	api.Get("/readyz", readinessCheck(deps))

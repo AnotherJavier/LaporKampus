@@ -22,5 +22,6 @@ func registerCSAT(api fiber.Router, deps Dependencies) {
 
 	requireAuth := middleware.RequireAuth(deps.JWT)
 	csat := api.Group("/tickets/:id/csat", requireAuth)
-	csat.Post("", middleware.RequireJSON, deps.CSAT.Create)
+	csat.Post("", middleware.RequireJSON,
+		deps.RateLimiter.Policy(middleware.RateLimitCSAT), deps.CSAT.Create)
 }

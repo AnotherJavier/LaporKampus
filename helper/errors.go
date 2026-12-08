@@ -19,6 +19,7 @@ const (
 	CodeUnsupportedMedia   = "UNSUPPORTED_MEDIA_TYPE"
 	CodeNotAcceptable      = "NOT_ACCEPTABLE"
 	CodeTooManyRequests    = "TOO_MANY_REQUESTS"
+	CodeRateLimited        = "RATE_LIMITED"
 	CodeInternal           = "INTERNAL_ERROR"
 	CodeServiceUnavailable = "SERVICE_UNAVAILABLE"
 )
@@ -113,6 +114,12 @@ func UnsupportedMediaType(message string) *AppError {
 
 func TooManyRequests(message string) *AppError {
 	return &AppError{Status: fiber.StatusTooManyRequests, Code: CodeTooManyRequests, Message: message}
+}
+
+// RateLimited dipakai F13. Kontrak menyebut kode RATE_LIMITED, sementara
+// kode TOO_MANY_REQUESTS dipertahankan untuk kompatibilitas pemanggil lama.
+func RateLimited(message string) *AppError {
+	return &AppError{Status: fiber.StatusTooManyRequests, Code: CodeRateLimited, Message: message}
 }
 
 func ServiceUnavailable(message string) *AppError {

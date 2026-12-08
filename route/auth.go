@@ -25,9 +25,13 @@ func registerAuth(api fiber.Router, deps Dependencies) {
 	}
 
 	auth := api.Group("/auth")
-	auth.Post("/register", middleware.RequireJSON, deps.Auth.Register)
-	auth.Post("/login", middleware.RequireJSON, middleware.LoginRateLimiter(), deps.Auth.Login)
-	auth.Post("/refresh", middleware.RequireJSON, deps.Auth.Refresh)
+	auth.Post("/register", middleware.RequireJSON,
+		deps.RateLimiter.Policy(middleware.RateLimitRegister), deps.Auth.Register)
+	auth.Post("/login", middleware.RequireJSON,
+		deps.RateLimiter.Policy(middleware.RateLimitLogin),
+		middleware.LoginRateLimiter(), deps.Auth.Login)
+	auth.Post("/refresh", middleware.RequireJSON,
+		deps.RateLimiter.Policy(middleware.RateLimitRefresh), deps.Auth.Refresh)
 
 	// Endpoint terautentikasi baru bisa dipasang bila JWT manager tersedia.
 	// Wiring di main selalu mengisi keduanya; penjagaan ini hanya mencegah

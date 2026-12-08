@@ -30,12 +30,14 @@ func registerTickets(api fiber.Router, deps Dependencies) {
 	statusAny := middleware.RequireAnyPermission(deps.Permissions,
 		"ticket:update", "ticket:close")
 
+	write := deps.RateLimiter.Policy(middleware.RateLimitWrite)
+
 	tickets := api.Group("/tickets", requireAuth)
 	tickets.Get("", readAny, deps.Ticket.List)
-	tickets.Post("", middleware.RequireJSON,
+	tickets.Post("", middleware.RequireJSON, write,
 		middleware.RequirePermission(deps.Permissions, "ticket:create"), deps.Ticket.Create)
 	tickets.Get("/:id", readAny, deps.Ticket.Detail)
-	tickets.Post("/:id/assign", middleware.RequireJSON,
+	tickets.Post("/:id/assign", middleware.RequireJSON, write,
 		middleware.RequirePermission(deps.Permissions, "ticket:assign"), deps.Ticket.Assign)
-	tickets.Patch("/:id/status", middleware.RequireJSON, statusAny, deps.Ticket.UpdateStatus)
+	tickets.Patch("/:id/status", middleware.RequireJSON, write, statusAny, deps.Ticket.UpdateStatus)
 }

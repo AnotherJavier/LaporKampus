@@ -22,6 +22,7 @@ func registerEscalations(api fiber.Router, deps Dependencies) {
 	requireAuth := middleware.RequireAuth(deps.JWT)
 	escalate := middleware.RequirePermission(deps.Permissions, "ticket:escalate")
 
-	api.Post("/tickets/:id/escalate", requireAuth, middleware.RequireJSON, escalate,
+	api.Post("/tickets/:id/escalate", requireAuth, middleware.RequireJSON,
+		deps.RateLimiter.Policy(middleware.RateLimitWrite), escalate,
 		deps.Escalation.Escalate)
 }
