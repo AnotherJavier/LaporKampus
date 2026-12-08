@@ -3,19 +3,22 @@
 Status: BERJALAN · Service: app/service, app/repository · Diperbarui: 2026-12-08 17:30
 
 ## Sedang dikerjakan
-Review pasca-merge `38bc855` (PR #42). Dua temuan yang belum ditutup:
+PR perbaikan (branch `fix/irsad/escalation-cooldown-lock`) menutup dua temuan
+pasca-merge:
 
-1. **Race cooldown eskalasi.** `EscalationService.escalate` membaca tiket dengan
-   `FindByID` tanpa `FOR UPDATE`, lalu mengecek `LastEscalationAt`. Dua request
-   manual paralel pada tiket yang prioritasnya tidak berubah (mis. sudah
-   `URGENT`, atau request memilih prioritas sama/turun) bisa sama-sama lolos
-   cooldown dan menulis dua baris `ticket_escalations`. Guard optimistis
-   `UpdateOnEscalation` hanya menolong bila prioritas benar-benar berubah.
-2. **Backoff 6 jam tidak pernah tercapai.** `outboxMaxAttempts = 5` dan
-   dead-letter saat `Attempts+1 >= 5`; urutan yang benar-benar dipakai hanya
-   30s, 2m, 10m, 1h. Nilai 6h ada di array tetapi tidak pernah dipakai.
-   Kontrak/PRD menyebut lima nilai backoff lalu dead-letter setelah 5 percobaan
-   — perlu diputuskan: 6 total percobaan (5 retry) atau hapus 6h dari kontrak.
+1. **Race cooldown eskalasi — selesai.** `EscalationService.escalate` kini
+   membaca tiket lewat `Tickets.FindByForUpdate` (`SELECT ... FOR UPDATE`)
+   di dalam transaksi, sebelum cek `LastEscalationAt`. Eskalasi paralel
+   diserialkan: yang kedua menunggu commit lalu masuk cooldown. Test integrasi
+   `TestEscalateEndpoint_DuaEskalasiParalelHanyaSatuBerhasil` (4 pemanggil,
+   2 token supervisor) memverifikasi: tepat 1×200, 3×409
+   `ESCALATION_COOLDOWN`, 1 baris `ticket_escalations`, `due_at` tak berubah.
+2. **Backoff 6 jam — selesai.** Diputuskan **6 percobaan total (5 retry)**:
+   `outboxMaxAttempts` 5 → 6 agar seluruh nilai `outboxBackoff`
+   (30s, 2m, 10m, 1h, 6h) terpakai sebelum dead-letter, selaras dengan
+   kontrak §1 yang memang menyebut 5 nilai backoff. Test `outbox_relay_test.go`
+   dan `outbox_relay_repository_test.go` + docs (PRD, CONTRACTS_N1_EXTENDED)
+   disesuaikan.
 
 ## Status terakhir
 - PR #42 merged sebagai `38bc855`; 4/4 required check hijau di run
@@ -36,12 +39,9 @@ Review pasca-merge `38bc855` (PR #42). Dua temuan yang belum ditutup:
   service, dan test.
 
 ## Langkah berikutnya
-1. [ ] Tambah row lock tiket di jalur eskalasi + test integrasi dua eskalasi
-   manual paralel pada tiket `URGENT`: tepat satu sukses, satu
-   `409 ESCALATION_COOLDOWN`, satu baris `ticket_escalations`, `due_at` tetap.
-2. [ ] Putuskan semantik backoff (6 total percobaan vs 5) dan selaraskan
-   `outboxMaxAttempts`, `outboxBackoff`, test, PRD/kontrak, serta PR body.
-3. [ ] Setelah dua item di atas hijau, tutup handoff ini.
+1. [ ] Push branch + buka PR; tunggu 4 check CI hijau.
+2. [ ] Setelah merge: centang entri changelog jadi `✅ LIVE`, HAPUS handoff ini
+   (tutup penuh — dua temuan sudah selesai dan teruji).
 
 ## Jangan lakukan
 - Jangan mengandalkan `UpdateOnEscalation` sebagai pengganti row lock: guard

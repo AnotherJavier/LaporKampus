@@ -27,7 +27,7 @@ worker → INSERT notifications ON CONFLICT (outbox_id,user_id) DO NOTHING
   `POST` tiket tetap `201`.
 - Relay menandai `processed_at` hanya setelah task berhasil di-enqueue.
 - Enqueue gagal → `attempts++`, `available_at = NOW() + backoff`:
-  `30s, 2m, 10m, 1h, 6h`; setelah 5 percobaan `processed_at` diisi dan error
+  `30s, 2m, 10m, 1h, 6h`; setelah 6 percobaan `processed_at` diisi dan error
   dicatat (dead-letter). Task Asynq tetap punya retry sendiri (maks 5).
 
 ### Event dan penerima

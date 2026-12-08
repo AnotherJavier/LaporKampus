@@ -341,7 +341,8 @@ Detail lengkap: [`CONTRACTS_N1_EXTENDED.md`](CONTRACTS_N1_EXTENDED.md) §1.
   `POST /notifications/:id/read` idempoten; `POST /notifications/read-all`.
 - Penerima: lihat tabel di dokumen kontrak; nonaktif dilewati; maksimum 50.
 - API tetap `201` saat Redis mati; kegagalan enqueue di-retry dengan backoff
-  `30s, 2m, 10m, 1h, 6h`, lalu dead-letter setelah 5 percobaan.
+  `30s, 2m, 10m, 1h, 6h`, lalu dead-letter setelah 6 percobaan
+  (5 retry penuh memakai seluruh selang backoff).
 - Retensi 90 hari; belum ada purge otomatis.
 
 ### Kontrak FR-11 — eskalasi SLA
