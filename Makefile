@@ -59,7 +59,7 @@ ps: ## Status container
 	docker compose ps
 
 # ── Aplikasi ────────────────────────────────────────────────────────────────
-.PHONY: run run-api run-worker build
+.PHONY: run run-api run-worker build seed
 run: ## Jalankan api + worker (role=all)
 	go run .
 
@@ -73,13 +73,19 @@ build: ## Build binary ke ./bin
 	@mkdir -p $(BIN_DIR)
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BIN_DIR)/$(APP) .
 
+seed: ## Buat akun admin awal dari SEED_ADMIN_* (.env)
+	go run ./tools/seed
+
 # ── Kualitas ────────────────────────────────────────────────────────────────
-.PHONY: test test-race cover lint vet fmt vuln tidy test-integration
+.PHONY: test test-race cover lint vet fmt vuln tidy test-integration demo
 test: ## Unit test
 	go test ./... -count=1
 
 test-integration: ## Uji integrasi (build tag integration)
 	go test -tags=integration ./tests/integration/... -count=1
+
+demo: ## Demo end-to-end FR-10/11/13 (server + worker harus berjalan)
+	bash scripts/demo.sh
 
 test-race: ## Unit test dengan race detector
 	go test ./... -count=1 -race -shuffle=on
