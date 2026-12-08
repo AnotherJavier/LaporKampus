@@ -33,6 +33,7 @@ func setupEscalationPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("gagal terhubung ke PostgreSQL untuk integration test: %v", err)
 	}
 	t.Cleanup(pool.Close)
+	guardIntegrationDB(t, pool)
 
 	for _, file := range []string{
 		"000001_init.up.sql",
@@ -57,18 +58,13 @@ func setupEscalationPool(t *testing.T) *pgxpool.Pool {
 
 func resetEscalationTables(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
 	const sqlReset = `
 		TRUNCATE TABLE ticket_escalations, ticket_outbox, ticket_events, tickets,
 		               categories, refresh_tokens, users
 		RESTART IDENTITY CASCADE;
 		ALTER SEQUENCE ticket_code_seq RESTART WITH 1;
 	`
-	if _, err := pool.Exec(ctx, sqlReset); err != nil {
-		t.Fatalf("gagal membersihkan tabel eskalasi: %v", err)
-	}
+	guardedTruncate(t, pool, sqlReset)
 }
 
 // seedEscalationTicket membuat tiket satu baris dengan nilai yang menentukan

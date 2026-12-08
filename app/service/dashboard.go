@@ -217,7 +217,7 @@ func parseDashboardTo(raw string, loc *time.Location) (time.Time, time.Time, err
 	}
 	if ts, err := time.Parse(time.RFC3339, raw); err == nil {
 		utc := ts.UTC()
-		return utc, utc.Add(time.Millisecond), nil
+		return utc, utc.Add(time.Microsecond), nil
 	}
 	return time.Time{}, time.Time{}, fmt.Errorf("invalid to %q", raw)
 }

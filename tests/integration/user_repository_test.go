@@ -33,6 +33,7 @@ func setupTestPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("gagal terhubung ke PostgreSQL untuk integration test: %v", err)
 	}
 	t.Cleanup(pool.Close)
+	guardIntegrationDB(t, pool)
 
 	migrationPaths, err := filepath.Glob(filepath.Join("..", "..", "migrations", "*.up.sql"))
 	if err != nil {
@@ -61,12 +62,7 @@ func setupTestPool(t *testing.T) *pgxpool.Pool {
 
 func resetAuthTables(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	if _, err := pool.Exec(ctx, "TRUNCATE TABLE refresh_tokens, users RESTART IDENTITY CASCADE"); err != nil {
-		t.Fatalf("gagal membersihkan tabel uji: %v", err)
-	}
+	guardedTruncate(t, pool, "TRUNCATE TABLE refresh_tokens, users RESTART IDENTITY CASCADE")
 }
 
 func TestUserRepository_CRUDAndErrors(t *testing.T) {
