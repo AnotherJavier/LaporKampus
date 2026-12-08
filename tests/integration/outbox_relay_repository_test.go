@@ -163,7 +163,7 @@ func TestOutboxRelayRepository_RescheduleMenaikkanAttemptsDanDeadLetter(t *testi
 	}
 
 	// Dead-letter: processed_at terisi sehingga baris tak pernah diambil lagi.
-	dead := seedOutboxRow(t, pool, ticket.ID, 4, nil)
+	dead := seedOutboxRow(t, pool, ticket.ID, 5, nil)
 	if err := repo.Reschedule(ctx, dead, time.Now().UTC(), true); err != nil {
 		t.Fatalf("Reschedule dead-letter gagal: %v", err)
 	}
@@ -172,8 +172,8 @@ func TestOutboxRelayRepository_RescheduleMenaikkanAttemptsDanDeadLetter(t *testi
 	`, dead).Scan(&attempts, &processedAt); err != nil {
 		t.Fatalf("baca baris dead-letter gagal: %v", err)
 	}
-	if attempts != 5 {
-		t.Fatalf("attempts = %d, ingin 5", attempts)
+	if attempts != 6 {
+		t.Fatalf("attempts = %d, ingin 6", attempts)
 	}
 	if processedAt == nil {
 		t.Fatal("dead-letter harus mengisi processed_at")

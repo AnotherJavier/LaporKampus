@@ -73,6 +73,22 @@ func (r *ticketRepository) FindByID(ctx context.Context, id int) (model.Ticket, 
 	return ticket, nil
 }
 
+func (r *ticketRepository) FindByForUpdate(ctx context.Context, id int) (model.Ticket, error) {
+	// FOR UPDATE mengunci baris sampai transaksi selesai; kueri lain
+	// (termasuk eskalasi paralel) di koneksi yang sama menunggu commit.
+	const query = `SELECT ` + ticketColumns + ` FROM tickets WHERE id = $1 FOR UPDATE`
+
+	ticket, err := scanTicket(r.db.QueryRow(ctx, query, id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return model.Ticket{}, ErrNotFound
+		}
+		return model.Ticket{}, fmt.Errorf("find ticket for update: %w", err)
+	}
+
+	return ticket, nil
+}
+
 func (r *ticketRepository) List(ctx context.Context, filter model.TicketFilter) ([]model.Ticket, bool, error) {
 	limit := normalizeCursorLimit(filter.Limit)
 

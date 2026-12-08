@@ -206,7 +206,11 @@ func (s *EscalationService) escalate(
 	var result model.EscalationResult
 
 	err := s.runTx(ctx, func(tx TicketTxRepos) error {
-		ticket, err := tx.Tickets.FindByID(ctx, intent.ticketID)
+		// FOR UPDATE mengunci baris tiket sehingga eskalasi paralel
+		// (dua supervisor, dua worker SLA yang nyaris bersamaan) diserialkan:
+		// eskalasi yang kedua menunggu commit lalu melihat cooldown dari
+		// eskalasi pertama, bukan lolos karena membaca kondisi basi.
+		ticket, err := tx.Tickets.FindByForUpdate(ctx, intent.ticketID)
 		if err != nil {
 			return err
 		}

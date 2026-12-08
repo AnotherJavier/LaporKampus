@@ -23,7 +23,9 @@ type TaskEnqueuer interface {
 const (
 	outboxRelayInterval = 5 * time.Second
 	outboxRelayBatch    = 50
-	outboxMaxAttempts   = 5
+	// 6 percobaan (5 retry) supaya seluruh nilai outboxBackoff terpakai
+	// sebelum dead-letter, sesuai kontrak §1.
+	outboxMaxAttempts   = 6
 	recipientBatchLimit = 50
 )
 
@@ -168,7 +170,8 @@ func (r *OutboxRelay) process(ctx context.Context, event model.OutboxEvent) (int
 }
 
 // reschedule menjadwalkan ulang baris yang gagal di-enqueue. attempts pada
-// event adalah nilai sebelum update, jadi percobaan ke-5 memicu dead-letter.
+// event adalah nilai sebelum update, jadi percobaan ke-6 memicu dead-letter
+// setelah seluruh selang backoff terpakai.
 func (r *OutboxRelay) reschedule(ctx context.Context, event model.OutboxEvent) error {
 	if event.Attempts+1 >= r.maxAttempt {
 		r.logger.Error("outbox_dead_letter",

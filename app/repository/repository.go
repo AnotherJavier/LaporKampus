@@ -88,6 +88,11 @@ type TicketRepository interface {
 	// Create menyimpan tiket baru; nilai kolom code dihasilkan dari DEFAULT database.
 	Create(ctx context.Context, ticket model.Ticket) (model.Ticket, error)
 	FindByID(ctx context.Context, id int) (model.Ticket, error)
+	// FindByForUpdate membaca tiket sambil mengunci barisnya (SELECT ... FOR
+	// UPDATE). Jalur eskalasi memakainya agar dua eskalasi paralel pada tiket
+	// yang sama diserialkan: yang kedua menunggu commit lalu melihat cooldown
+	// dari eskalasi pertama, bukan lolos dengan pembacaan basi.
+	FindByForUpdate(ctx context.Context, id int) (model.Ticket, error)
 	// List mengembalikan daftar tiket terfilter beserta penanda hasMore untuk keyset pagination.
 	List(ctx context.Context, filter model.TicketFilter) ([]model.Ticket, bool, error)
 	AssignWithQuota(ctx context.Context, ticketID, assigneeID, maxActive int) (model.Ticket, error)

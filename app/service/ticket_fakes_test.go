@@ -22,12 +22,13 @@ import (
 
 // fakeTicketRepo adalah repository tiket yang perilakunya diatur per kasus uji.
 type fakeTicketRepo struct {
-	createFn       func(context.Context, model.Ticket) (model.Ticket, error)
-	findByIDFn     func(context.Context, int) (model.Ticket, error)
-	listFn         func(context.Context, model.TicketFilter) ([]model.Ticket, bool, error)
-	assignFn       func(context.Context, int, int, int) (model.Ticket, error)
-	updateStatusFn func(context.Context, int, model.TicketStatus, model.TicketStatus, *time.Time) (model.Ticket, error)
-	escalateFn     func(context.Context, int, model.TicketPriority, model.TicketPriority, *int) (model.Ticket, error)
+	createFn          func(context.Context, model.Ticket) (model.Ticket, error)
+	findByIDFn        func(context.Context, int) (model.Ticket, error)
+	findByForUpdateFn func(context.Context, int) (model.Ticket, error)
+	listFn            func(context.Context, model.TicketFilter) ([]model.Ticket, bool, error)
+	assignFn          func(context.Context, int, int, int) (model.Ticket, error)
+	updateStatusFn    func(context.Context, int, model.TicketStatus, model.TicketStatus, *time.Time) (model.Ticket, error)
+	escalateFn        func(context.Context, int, model.TicketPriority, model.TicketPriority, *int) (model.Ticket, error)
 }
 
 func (f *fakeTicketRepo) Create(ctx context.Context, ticket model.Ticket) (model.Ticket, error) {
@@ -38,6 +39,16 @@ func (f *fakeTicketRepo) Create(ctx context.Context, ticket model.Ticket) (model
 }
 
 func (f *fakeTicketRepo) FindByID(ctx context.Context, id int) (model.Ticket, error) {
+	if f.findByIDFn != nil {
+		return f.findByIDFn(ctx, id)
+	}
+	return model.Ticket{}, repository.ErrNotFound
+}
+
+func (f *fakeTicketRepo) FindByForUpdate(ctx context.Context, id int) (model.Ticket, error) {
+	if f.findByForUpdateFn != nil {
+		return f.findByForUpdateFn(ctx, id)
+	}
 	if f.findByIDFn != nil {
 		return f.findByIDFn(ctx, id)
 	}

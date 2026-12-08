@@ -259,14 +259,14 @@ func TestOutboxRelayTanpaPenerimaLangsungSelesai(t *testing.T) {
 }
 
 func TestOutboxRelayBackoffNaikSesuaiAttempts(t *testing.T) {
-	// Percobaan ke-1..ke-4 memakai empat nilai terpendek; percobaan ke-5
-	// sudah dead-letter (uji terpisah), sehingga selang 6 jam tidak tercapai
-	// saat maxAttempt=5.
+	// Percobaan ke-1..ke-5 memakai seluruh nilai backoff; percobaan ke-6
+	// sudah dead-letter (uji terpisah), sehingga selang 6 jam terpakai.
 	want := []time.Duration{
 		30 * time.Second,
 		2 * time.Minute,
 		10 * time.Minute,
 		time.Hour,
+		6 * time.Hour,
 	}
 
 	for attempt, delay := range want {
@@ -299,8 +299,8 @@ func TestOutboxRelayBackoffNaikSesuaiAttempts(t *testing.T) {
 func TestOutboxRelayPercobaanTerakhirMenjadiDeadLetter(t *testing.T) {
 	f := newRelayFixture(t)
 	f.enqueuer.failAll = errors.New("redis mati")
-	// Attempts dari database adalah jumlah percobaan sebelumnya; 4 berarti ini
-	// percobaan ke-5 dan sesuai kontrak langsung dead-letter.
+	// Attempts dari database adalah jumlah percobaan sebelumnya; 5 berarti ini
+	// percobaan ke-6 dan seluruh backoff sudah terpakai, jadi dead-letter.
 	f.repo.events = []model.OutboxEvent{outboxEvent(t, 7, outboxMaxAttempts-1, 10)}
 
 	if err := f.relay.RunOnce(context.Background()); err != nil {
