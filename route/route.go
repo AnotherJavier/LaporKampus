@@ -16,16 +16,19 @@ import (
 // route tidak mengimpor config (config mengimpor route), jadi nilai seperti
 // nama aplikasi dan versi diteruskan dari main.
 type Dependencies struct {
-	Pool        *pgxpool.Pool
-	Mongo       *mongo.Client
-	JWT         *helper.JWTManager
-	Permissions *helper.PermissionSet
-	Auth        AuthHandler
-	Category    CategoryHandler
-	Ticket      TicketHandler
-	User        UserHandler
-	Message     MessageHandler
-	CSAT        CSATHandler
+	Pool         *pgxpool.Pool
+	Mongo        *mongo.Client
+	JWT          *helper.JWTManager
+	Permissions  *helper.PermissionSet
+	Auth         AuthHandler
+	Category     CategoryHandler
+	Ticket       TicketHandler
+	User         UserHandler
+	Message      MessageHandler
+	CSAT         CSATHandler
+	Notification NotificationHandler
+	Escalation   EscalationHandler
+	Dashboard    DashboardHandler
 
 	AppName string
 	Env     string
@@ -45,6 +48,9 @@ func Register(app *fiber.App, deps Dependencies) {
 	registerUsers(api, deps)
 	registerMessages(api, deps)
 	registerCSAT(api, deps)
+	registerNotifications(api, deps)
+	registerEscalations(api, deps)
+	registerDashboard(api, deps)
 }
 
 // healthCheck hanya menjawab "proses ini hidup" — tidak menyentuh dependency.

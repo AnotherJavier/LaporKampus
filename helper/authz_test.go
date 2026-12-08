@@ -48,7 +48,10 @@ func TestDefaultPermissionSet(t *testing.T) {
 		{model.RoleAdmin, "ticket:create", true},
 		{model.RoleAdmin, "ticket:manage", true},
 		{model.RoleAdmin, "category:manage", true},
-		{model.RoleAdmin, "user:manage", false},
+		{model.RoleAdmin, "user:manage", true},
+		{model.RoleAdmin, "ticket:escalate", true},
+		{model.RoleSupervisor, "ticket:escalate", true},
+		{model.RoleAgen, "ticket:escalate", false},
 		{"role-tak-dikenal", "ticket:create", false},
 	}
 

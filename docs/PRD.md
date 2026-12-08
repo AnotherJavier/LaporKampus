@@ -80,7 +80,7 @@ Permission key yang dipakai `middleware.RequirePermission`:
 ```
 ticket:create   ticket:read:own  ticket:read:all  ticket:assign
 ticket:update   ticket:close     ticket:manage    category:manage
-user:manage     dashboard:read
+ticket:escalate user:manage      dashboard:read
 ```
 
 ## 4. Arsitektur yang tidak boleh diubah
@@ -246,6 +246,11 @@ Endpoint yang direncanakan:
 | GET | `/tickets/:id/messages` | pemilik atau agen yang saat ini ditugaskan |
 | POST | `/tickets/:id/messages` | pemilik atau agen yang saat ini ditugaskan |
 | POST | `/tickets/:id/csat` | pemilik tiket |
+| POST | `/tickets/:id/escalate` | `ticket:escalate` |
+| GET | `/notifications` | terautentikasi; hanya milik sendiri |
+| GET | `/notifications/unread-count` | terautentikasi |
+| POST | `/notifications/:id/read` | pemilik notifikasi |
+| POST | `/notifications/read-all` | terautentikasi |
 | GET | `/dashboard/summary` | `dashboard:read` |
 | GET | `/dashboard/agents` | `dashboard:read` |
 
@@ -275,8 +280,8 @@ Jangan menambah endpoint di luar tabel ini tanpa memperbarui PRD.
 - Tidak ada hard-delete; `is_active=false` untuk menonaktifkan user.
 - Username + email `trim`; password `helper.HashPassword`; public register
   tetap `mahasiswa` + mass-assignment peran ditolak.
-- Revocation access/refresh + safeguard self-role/self-deactivate + last
-  admin **tidak diasumsikan** sampai ditetapkan contract tambahan.
+- Revocation access/refresh, safeguard self-role/self-deactivate, dan last
+  admin mengikuti kontrak safeguards FR-03 di bawah (token_version + `403`/`409`).
 
 ### Kontrak FR-09 — pesan + metadata attachment
 
@@ -318,15 +323,92 @@ Jangan menambah endpoint di luar tabel ini tanpa memperbarui PRD.
 - `repository.CSATRepository`, `route.CSATHandler`, inert `registerCSAT`.
 - Invalid status + invalid + forbidden + duplicate + concurrent test.
 
-### Kontrak FR-13 + F13 + F9/F10/F11 + F12 ekstensi
+### Kontrak FR-10 — notifikasi in-app
 
-Tidak ditambahkan di PR ini. Dibutuhkan clarification eksplisit untuk
-recipients + retry + retention + read/unread F9/F10, F11 target + trigger +
-repeat + schema + audit + stop, F12/FR13 SLA numerator + denominator +
-`RESOLVED`/`CLOSED` + `resolved_at` + time range + timezone + filters +
-metrics + agents + response shape, F13 rate-limit numeric + reset + proxy +
-backend + test DB + demo + CI. Shape `GET /dashboard/*` di atas ada,
-response schema + formula belum beku.
+Detail lengkap: [`CONTRACTS_N1_EXTENDED.md`](CONTRACTS_N1_EXTENDED.md) §1.
+
+- Outbox `ticket_outbox` ditulis di transaksi tiket; relay 5 detik memakai
+  `FOR UPDATE SKIP LOCKED`, lalu task Asynq `notification:send`.
+- Worker `INSERT notifications ON CONFLICT (outbox_id,user_id) DO NOTHING`;
+  retry tidak menggandakan notifikasi.
+- Event: `ticket.created`, `ticket.assigned`, `ticket.status_changed`,
+  `ticket.message_created`, `ticket.escalated`.
+- Tabel `notifications` (migration `000003`): `outbox_id`, `user_id`,
+  `ticket_id` nullable, `type`, `title`, `body`, `read_at`, `created_at`;
+  unique `(outbox_id,user_id)`; index user + partial unread.
+- `GET /notifications` keyset `(created_at,id)` DESC, `limit=1..100`,
+  `unread=true`; `GET /notifications/unread-count`;
+  `POST /notifications/:id/read` idempoten; `POST /notifications/read-all`.
+- Penerima: lihat tabel di dokumen kontrak; nonaktif dilewati; maksimum 50.
+- API tetap `201` saat Redis mati; kegagalan enqueue di-retry dengan backoff
+  `30s, 2m, 10m, 1h, 6h`, lalu dead-letter setelah 5 percobaan.
+- Retensi 90 hari; belum ada purge otomatis.
+
+### Kontrak FR-11 — eskalasi SLA
+
+Detail lengkap: [`CONTRACTS_N1_EXTENDED.md`](CONTRACTS_N1_EXTENDED.md) §2.
+
+- Tiket aktif dengan `due_at < NOW()` dipindai task `sla:scan` tiap 60 detik.
+- `POST /tickets/:id/escalate` permission `ticket:escalate`
+  (supervisor + admin); body `model.EscalateTicketRequest`
+  (`reason` wajib `10..1000`, `priority` opsional).
+- Efek atomik: prioritas naik satu tingkat maksimum `URGENT` (tidak pernah
+  turun), supervisor tujuan = supervisor aktif dengan tiket aktif paling
+  sedikit, catat `ticket_escalations`, tulis outbox `ticket.escalated`.
+- `due_at` **tidak** diubah; eskalasi tidak mereset SLA.
+- Cooldown otomatis 24 jam, manual 1 jam → `409 ESCALATION_COOLDOWN`.
+- `RESOLVED`/`CLOSED` → `422 INVALID_TRANSITION`.
+- Tabel `ticket_escalations` (migration `000004`): `ticket_id`,
+  `escalated_by` nullable (NULL = sistem), `reason`, `from_priority`,
+  `to_priority`, `assignee_id` nullable, `created_at`.
+- Tanpa supervisor aktif: eskalasi tetap dicatat, assignee tidak diubah,
+  admin dinotifikasi.
+
+### Kontrak FR-13 — dasbor dan kepatuhan SLA
+
+Detail lengkap: [`CONTRACTS_N1_EXTENDED.md`](CONTRACTS_N1_EXTENDED.md) §3.
+
+- Rentang `from`/`to` (`YYYY-MM-DD` atau RFC3339), default 30 hari,
+  timezone `APP_TIMEZONE` (default `Asia/Jakarta`), maksimum 366 hari.
+- Filter `priority`, `category_id`; permission `dashboard:read`.
+- Denominator = tiket dengan `resolved_at` pada rentang; numerator =
+  `resolved_at <= due_at`; `compliance_pct` 2 desimal, `0` bila denominator 0.
+- `overdue` = tiket aktif dengan `due_at < now`, di luar denominator.
+- `GET /dashboard/summary` → `range`, `tickets` (total/open/assigned/
+  in_progress/waiting_user/resolved/closed/overdue), `sla`
+  (resolved/on_time/breached/compliance_pct), `csat` (reviews/average).
+- `GET /dashboard/agents` → array `agent_id`, `username`, `assigned`,
+  `resolved`, `on_time`, `breached`, `compliance_pct`,
+  `avg_resolution_hours`; urut compliance DESC, resolved DESC, username ASC.
+- Index laporan di migration `000005`; tanpa cache di v1.
+
+### Kontrak FR-03 safeguards — token dan admin terakhir
+
+Detail lengkap: [`CONTRACTS_N1_EXTENDED.md`](CONTRACTS_N1_EXTENDED.md) §4.
+
+- Migration `000006` menambah `users.token_version` (default 0).
+- Access token membawa klaim `ver`; beda dengan DB → `401 TOKEN_REVOKED`.
+- Role berubah / user dinonaktifkan / password direset → naikkan
+  `token_version` + cabut seluruh refresh token.
+- Admin tidak boleh mengubah role atau menonaktifkan dirinya sendiri →
+  `403 CANNOT_MODIFY_SELF`.
+- Perubahan yang menyisakan nol admin aktif → `409 LAST_ADMIN_PROTECTED`,
+  dicek dengan `FOR UPDATE` agar dua request paralel tidak lolos.
+- Tidak ada hard-delete; hanya `is_active=false`.
+
+### Kontrak F13 — rate limiting
+
+Detail lengkap: [`CONTRACTS_N1_EXTENDED.md`](CONTRACTS_N1_EXTENDED.md) §5.
+
+- Redis fixed-window atomik; reset di batas window; fail-open bila Redis error.
+- Limit awal: global user 300/menit, global IP 60/menit, login 5/menit,
+  register 3/jam, refresh 30/menit, write 60/menit, pesan 30/menit,
+  CSAT 5/menit, baca notifikasi 120/menit.
+- `429 RATE_LIMITED` + `Retry-After` + `X-RateLimit-*`.
+- `/health` dan `/readyz` dikecualikan; IP `X-Forwarded-For` hanya dipercaya
+  bila `TRUSTED_PROXIES` diisi.
+- Unit test `miniredis`; integration test Redis di CI; demo lewat
+  `tools/loadtest`.
 
 ## 9. Model data
 
@@ -334,8 +416,10 @@ response schema + formula belum beku.
 
 `users`, `refresh_tokens`, `categories`, `tickets`, `ticket_outbox`.
 
-Direncanakan: `ticket_events` (audit), `notifications`, dan opsional
-`sla_policies` bila SLA perlu berbeda per prioritas.
+Sudah ditambahkan: `ticket_events` (`000002`), `notifications` (`000003`),
+`ticket_escalations` (`000004`), index dasbor (`000005`), dan
+`users.token_version` (`000006`). Tidak ada `sla_policies` di v1: SLA tetap
+per kategori (`sla_hours`), `due_at` tidak diubah saat eskalasi.
 
 **MongoDB:**
 
