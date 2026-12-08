@@ -256,7 +256,10 @@ func (s *EscalationService) escalate(
 		if intent.actorID != nil {
 			actorID = *intent.actorID
 		}
-		recipients, err := s.escalationRecipients(ctx, updated, actorID)
+		// Penerima dihitung dari tiket SEBELUM reassignment: agen yang
+		// pekerjaannya dieskalasi tetap diberi tahu bahwa supervisor mengambil
+		// alih. Supervisor tujuan sudah tercakup dalam kelompok supervisor.
+		recipients, err := s.escalationRecipients(ctx, ticket, actorID)
 		if err != nil {
 			return err
 		}
@@ -292,7 +295,8 @@ func (s *EscalationService) escalate(
 	return result, nil
 }
 
-// escalationRecipients mengikuti kontrak §1: assignee + seluruh supervisor +
+// escalationRecipients mengikuti kontrak §1: assignee SEBELUM reassignment
+// (agen pemegang tiket yang pekerjaannya dieskalasi) + seluruh supervisor +
 // seluruh admin. Membaca tabel users saja, sehingga aman dipanggil saat
 // transaksi masih memegang lock baris tiket.
 func (s *EscalationService) escalationRecipients(
