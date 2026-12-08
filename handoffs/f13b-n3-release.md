@@ -1,54 +1,55 @@
 # Integrasi N3 dan rilis N4
 
-Status: BERJALAN · Service: tests, release · Diperbarui: 2026-12-08 18:57
+Status: BERJALAN · Service: tests, release · Diperbarui: 2026-12-08 19:20
 
 ## Sedang dikerjakan
 
-F13a, follow-up FR-10/11, dan F13b sudah merged. Yang tersisa:
+F13a, follow-up FR-10/11, dan F13b sudah merged. N3 dipecah tiga jalur paralel:
 
-1. **N3 — integrasi penuh.** Menunggu perintah user; F13b sudah selesai.
-2. **N4 — hardening + rilis.** Menunggu N3.
+1. **Javier — role matrix + demo.** `tests/integration/role_matrix_test.go`,
+   `scripts/demo.sh`, `docs/DEMO_N3.md`, target `make demo`/`make seed`.
+2. **Irshad — E2E worker SLA.** `tests/integration/sla_scan_e2e_test.go`:
+   `sla:scan` → eskalasi otomatis → outbox → notifikasi, plus cooldown dan
+   tiket selesai.
+3. **Pablo — E2E notifikasi HTTP.** `tests/integration/notification_http_e2e_test.go`:
+   isolasi antar-user, mark-read idempoten, read-all, unread count.
+
+N4 menunggu ketiga jalur N3 merged.
 
 ## Status terakhir
 
-- F13a rate limiting merged `ab7cff5` (PR #45); 4/4 check hijau di run
-  `48044370324`. Redis fixed-window, fail-open, `TRUSTED_PROXIES`, header
-  `X-RateLimit-*`, kode `RATE_LIMITED`.
-- Follow-up FR-10/11 merged `a6d3477` (PR #44): row lock
-  `FindByForUpdate` + test 4 pemanggil paralel, dan `outboxMaxAttempts` 6.
-- F13b CI/test hardening merged `adf5ba8` (PR #47); 4/4 check hijau di run
-  `48053332774`. Isi: service `mongo:7` + `redis:7-alpine` di job Integration
-  Test, `DB_NAME=lapor_kampus_test`, `REQUIRE_MONGO/REDIS=1`, guard
-  `TRUNCATE` menolak DB non-`_test` (override
-  `ALLOW_NON_TEST_DB_TRUNCATE=1`), `APP_TIMEZONE` di `.env.example`, CSAT
-  upper bound `+1µs`, coverage `app/service` 92,7%.
-- `CHANGELOG_FIXES.md` Fix #1–#4 sudah `✅ LIVE 2026-12-08`; handoff lama
-  sudah dihapus.
-- `main` bersih; semua branch fitur sudah dihapus setelah squash merge.
+- F13a rate limiting merged `ab7cff5` (PR #45); 4/4 check hijau run
+  `48044370324`.
+- Follow-up FR-10/11 merged `a6d3477` (PR #44): row lock `FindByForUpdate`,
+  test 4 pemanggil paralel, `outboxMaxAttempts` 6.
+- F13b merged `adf5ba8` (PR #47); 4/4 check hijau run `48053332774`.
+- Handoff diperbarui lewat PR #48, squash `57e7c0d`.
+- Role matrix Javier lulus lokal di `lapor_kampus_test` (10 subtest):
+  read own/all, 404 tiket asing, assign, transisi status, eskalasi + cooldown,
+  dasbor, kategori/user admin, isolasi notifikasi.
+- Demo `scripts/demo.sh` lulus penuh terhadap server role=all + worker di
+  port 3100 memakai `lapor_kampus_test`: notifikasi tiket baru 4 detik,
+  penugasan 5 detik, CSAT 201/409, eskalasi HIGH + `due_at` tetap, dasbor
+  resolved=1 on_time=1 CSAT=5, `429` + `Retry-After` + `X-RateLimit-*`.
 
 ## Keputusan penting
 
-- Integration test sekarang wajib memakai database berakhiran `_test`; CI
-  memakai `lapor_kampus_test`. Jangan jalankan `make test-integration`
-  dengan `.env` yang menunjuk DB dev.
-- Service Redis tersedia di CI, jadi test rate limit `REQUIRE_REDIS=1` ikut
-  berjalan — bukan skip lagi.
-- Kebijakan rate limit mengikuti `docs/CONTRACTS_N1_EXTENDED.md` §5; jangan
-  menambah limit baru tanpa memperbarui kontrak.
-- Backoff outbox: 6 percobaan total (5 retry) agar `6h` terpakai.
-- Eskalasi memakai `SELECT ... FOR UPDATE`; jangan ganti dengan unique index.
+- Integration test wajib database berakhiran `_test` (guard F13b). Jangan
+  jalankan dengan `.env` yang menunjuk DB dev.
+- Role matrix memakai app parsial tanpa Mongo/Redis: route pesan/CSAT tidak
+  dirakit, rate limiter nil (fail-open), dashboard CSAT nil.
+- Demo memakai eskalasi manual; `sla:scan` otomatis diuji Irshad.
+- Backoff outbox 6 percobaan total; eskalasi memakai `SELECT ... FOR UPDATE`.
 
 ## Langkah berikutnya
 
-1. [ ] N3: end-to-end FR-10/11/13, role matrix, demo script — jalankan di
-   atas `main` terbaru dan push sebagai PR.
-2. [ ] N4: hardening, dokumentasi rilis, tag/rilis.
-3. [ ] Setelah rilis terverifikasi: entri changelog + hapus handoff ini.
+1. [ ] Merge PR role matrix + demo Javier; 4/4 check hijau.
+2. [ ] Kirim prompt N3 Irshad dan Pablo; mereka PR terpisah ke `main`.
+3. [ ] Setelah ketiganya merged: N4 hardening, dokumentasi rilis, tag.
 
 ## Jangan lakukan
 
 - Jangan mengubah migrasi `000003`–`000006`.
 - Jangan menandai FR-11/FR-13 selesai penuh sebelum N3 dan rilis.
-- Jangan menambah test Redis E2E tanpa service Redis di CI — sekarang
-  service-nya sudah ada, jadi test baru boleh langsung memakai
-  `REQUIRE_REDIS=1`.
+- Jangan menambah helper generik di `tests/integration/` tanpa prefiks topik;
+  tiga jalur N3 menulis berkas berbeda agar tidak bentrok saat squash merge.
