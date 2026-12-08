@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sort"
 	"testing"
 	"time"
 
@@ -415,6 +416,40 @@ func TestEscalationRecipientsTambahkanSupervisorDanAdmin(t *testing.T) {
 	for i, id := range want {
 		if payload.RecipientIDs[i] != id {
 			t.Fatalf("penerima = %v, ingin %v", payload.RecipientIDs, want)
+		}
+	}
+}
+
+// TestEscalationRecipientsSertakanAgenLamaSaatSupervisorMengambilAlih
+// menutup kasus nyata yang tidak tercakup fake tanpa supervisor: setelah
+// UpdateOnEscalation memindahkan tiket ke supervisor, agen pemegang
+// sebelumnya tetap harus menerima notifikasi eskalasi.
+func TestEscalationRecipientsSertakanAgenLamaSaatSupervisorMengambilAlih(t *testing.T) {
+	f := newEscalationFixture(t)
+	f.ticketWith(sampleTicket(model.PriorityNormal, model.TicketStatusAssigned))
+	f.escalations.supervisorFn = func(context.Context) (int, error) { return 9, nil }
+	f.recipients.byRole = map[string][]int{
+		model.RoleSupervisor: {9, 10},
+		model.RoleAdmin:      {11},
+	}
+
+	resp := f.base.request(http.MethodPost, "/tickets/7/escalate", escalateBody(t, validReason, nil))
+	f.base.expectStatus(resp, 200)
+
+	var payload model.OutboxPayload
+	if err := json.Unmarshal(f.outbox.entries[0].payload, &payload); err != nil {
+		t.Fatalf("payload bukan JSON: %v", err)
+	}
+
+	got := append([]int{}, payload.RecipientIDs...)
+	sort.Ints(got)
+	want := []int{3, 9, 10, 11}
+	if len(got) != len(want) {
+		t.Fatalf("penerima = %v, ingin %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("penerima = %v, ingin %v", got, want)
 		}
 	}
 }

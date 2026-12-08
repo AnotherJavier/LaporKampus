@@ -168,6 +168,30 @@ func TestEscalateEndpoint_PermissionCooldownDanEfekAtomik(t *testing.T) {
 		t.Fatalf("event outbox = %q, ingin %q", eventType, model.EventTicketEscalated)
 	}
 
+	// Agen yang pekerjaannya diambil alih tetap harus menerima notifikasi,
+	// sedangkan supervisor yang melakukan eskalasi tidak (aturan "kecuali aktor").
+	var rawPayload []byte
+	if err := pool.QueryRow(ctx, `
+		SELECT payload FROM ticket_outbox WHERE ticket_id = $1 ORDER BY id DESC LIMIT 1
+	`, ticket.ID).Scan(&rawPayload); err != nil {
+		t.Fatalf("membaca payload outbox gagal: %v", err)
+	}
+	var payload model.OutboxPayload
+	if err := json.Unmarshal(rawPayload, &payload); err != nil {
+		t.Fatalf("payload outbox bukan JSON: %v", err)
+	}
+	seen := make(map[int]bool, len(payload.RecipientIDs))
+	for _, id := range payload.RecipientIDs {
+		seen[id] = true
+	}
+	if !seen[agent.ID] {
+		t.Fatalf("agen lama tidak menerima notifikasi eskalasi: %v", payload.RecipientIDs)
+	}
+	if seen[supervisor.ID] {
+		t.Fatalf("aktor %d tidak boleh menerima notifikasi eskalasinya sendiri: %v",
+			supervisor.ID, payload.RecipientIDs)
+	}
+
 	// Eskalasi kedua dalam satu jam -> 409 ESCALATION_COOLDOWN, tanpa baris baru.
 	code, body = escalateRequest(t, app, ticket.ID, bearer(supervisor), validBody)
 	if code != http.StatusConflict {
