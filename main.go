@@ -129,14 +129,19 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 
 	mongoDB := mongoClient.Database(config.GetEnv("MONGO_DATABASE", "lapor_kampus"))
 	messageRepo := repository.NewMessageRepository(mongoDB)
+	csatRepo := repository.NewCSATRepository(mongoDB)
 	indexCtx, cancelIndex := context.WithTimeout(ctx, 10*time.Second)
 	err = messageRepo.EnsureIndexes(indexCtx)
+	if err == nil {
+		err = csatRepo.EnsureIndexes(indexCtx)
+	}
 	cancelIndex()
 	if err != nil {
 		closeDeps()
 		logger.Error("gagal menyiapkan index MongoDB", slog.String("error", err.Error()))
 		return nil, nil
 	}
+
 	categoryRepo := repository.NewCategoryRepository(pool)
 	ticketRepo := repository.NewTicketRepository(pool)
 	messageService := service.NewMessageService(ticketRepo, messageRepo)
@@ -159,6 +164,7 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 		runTicketTx, categoryRepo, ticketRepo,
 		ticketCfg.AgentMaxActiveTickets,
 	)
+	csatService := service.NewCSATService(ticketRepo, csatRepo)
 
 	deps := route.Dependencies{
 		Pool:        pool,
@@ -170,6 +176,7 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 		Category:    categoryService,
 		Ticket:      ticketService,
 		Message:     messageService,
+		CSAT:        csatService,
 		AppName:     config.GetEnv("APP_NAME", "LaporKampus"),
 		Env:         config.GetEnv("APP_ENV", "development"),
 		Version:     config.Version,
