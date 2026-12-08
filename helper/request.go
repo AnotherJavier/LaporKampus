@@ -24,6 +24,15 @@ func ParamID(c *fiber.Ctx) (int, bool) {
 	return id, true
 }
 
+// ParamInt64 dipakai id yang bertipe BIGSERIAL (mis. notifikasi).
+func ParamInt64(c *fiber.Ctx) (int64, bool) {
+	id, err := strconv.ParseInt(c.Params("id"), 10, 64)
+	if err != nil || id < 1 {
+		return 0, false
+	}
+	return id, true
+}
+
 func RequestID(c *fiber.Ctx) string {
 	id, _ := c.Locals("requestid").(string)
 	return id

@@ -49,7 +49,7 @@ func main() {
 
 	var stopWorker func()
 	if runWorker {
-		stopWorker = startWorker(logger)
+		stopWorker = startWorker(ctx, logger)
 		if stopWorker == nil {
 			if closeAPI != nil {
 				closeAPI()
@@ -150,7 +150,12 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 
 	categoryRepo := repository.NewCategoryRepository(pool)
 	ticketRepo := repository.NewTicketRepository(pool)
-	messageService := service.NewMessageService(ticketRepo, messageRepo)
+	messageService := service.NewMessageService(
+		ticketRepo, messageRepo,
+		repository.NewRecipientRepository(pool),
+		repository.NewTicketOutboxRepository(pool),
+		logger,
+	)
 	txManager := repository.NewTxManager(pool)
 
 	// Satu use case tiket menulis tiket, event audit, dan outbox sekaligus;
@@ -158,40 +163,48 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 	runTicketTx := func(ctx context.Context, fn func(service.TicketTxRepos) error) error {
 		return txManager.WithTx(ctx, func(tx pgx.Tx) error {
 			return fn(service.TicketTxRepos{
-				Tickets: repository.NewTicketRepository(tx),
-				Events:  repository.NewTicketEventRepository(tx),
-				Outbox:  repository.NewTicketOutboxRepository(tx),
+				Tickets:     repository.NewTicketRepository(tx),
+				Events:      repository.NewTicketEventRepository(tx),
+				Outbox:      repository.NewTicketOutboxRepository(tx),
+				Escalations: repository.NewEscalationRepository(tx),
 			})
 		})
 	}
 
 	categoryService := service.NewCategoryService(categoryRepo)
+	recipientRepo := repository.NewRecipientRepository(pool)
 	ticketService := service.NewTicketService(
-		runTicketTx, categoryRepo, ticketRepo,
+		runTicketTx, categoryRepo, ticketRepo, recipientRepo,
 		ticketCfg.AgentMaxActiveTickets,
 	)
 	csatService := service.NewCSATService(ticketRepo, csatRepo)
+	notificationService := service.NewNotificationService(repository.NewNotificationRepository(pool))
+	escalationService := service.NewEscalationService(
+		runTicketTx, repository.NewEscalationRepository(pool), recipientRepo, logger,
+	)
 
 	// FR-13: Dasbor dan laporan kepatuhan SLA.
 	dashboardRepo := repository.NewDashboardRepository(pool)
 	dashboardService := service.NewDashboardService(dashboardRepo, csatRepo, dashboardLoc)
 
 	deps := route.Dependencies{
-		Pool:        pool,
-		Mongo:       mongoClient,
-		JWT:         jwtManager,
-		Permissions: helper.DefaultPermissionSet(),
-		Auth:        authService,
-		User:        userService,
-		Category:    categoryService,
-		Ticket:      ticketService,
-		Message:     messageService,
-		CSAT:        csatService,
-		Dashboard:   dashboardService,
-		AppName:     config.GetEnv("APP_NAME", "LaporKampus"),
-		Env:         config.GetEnv("APP_ENV", "development"),
-		Version:     config.Version,
-		Commit:      config.Commit,
+		Pool:         pool,
+		Mongo:        mongoClient,
+		JWT:          jwtManager,
+		Permissions:  helper.DefaultPermissionSet(),
+		Auth:         authService,
+		User:         userService,
+		Category:     categoryService,
+		Ticket:       ticketService,
+		Message:      messageService,
+		CSAT:         csatService,
+		Dashboard:    dashboardService,
+		Notification: notificationService,
+		Escalation:   escalationService,
+		AppName:      config.GetEnv("APP_NAME", "LaporKampus"),
+		Env:          config.GetEnv("APP_ENV", "development"),
+		Version:      config.Version,
+		Commit:       config.Commit,
 	}
 	app := config.NewApp(logger, deps)
 

@@ -49,6 +49,15 @@ func (s *TicketService) Assign(c *fiber.Ctx) error {
 
 	from := model.TicketStatusOpen
 
+	// Penerima dihitung sebelum transaksi. Agen nonaktif tidak menggagalkan
+	// penugasan; repository kuota tetap penentu apakah agen ada.
+	active, err := s.recipients.ActiveByIDs(ctx, []int{req.AssigneeID})
+	if err != nil {
+		return helper.Internal(err)
+	}
+	recipients := notificationRecipients(user.UserID, active)
+	occurredAt := s.now().UTC()
+
 	var updated model.Ticket
 	err = s.runTx(ctx, func(tx TicketTxRepos) error {
 		assigned, err := tx.Tickets.AssignWithQuota(ctx, ticketID, req.AssigneeID, s.agentMaxActive)
@@ -66,11 +75,11 @@ func (s *TicketService) Assign(c *fiber.Ctx) error {
 			return err
 		}
 
-		payload, err := ticketEventPayload(assigned, "ticket.assigned")
+		payload, err := ticketEventPayload(assigned, model.EventTicketAssigned, user.UserID, recipients, occurredAt)
 		if err != nil {
 			return err
 		}
-		return tx.Outbox.Create(ctx, ticketID, "ticket.assigned", payload)
+		return tx.Outbox.Create(ctx, ticketID, model.EventTicketAssigned, payload)
 	})
 	if err != nil {
 		switch {

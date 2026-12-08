@@ -15,6 +15,7 @@ const (
 	CodeConflict           = "CONFLICT"
 	CodeInvalidTransition  = "INVALID_TRANSITION"
 	CodeAgentCapacity      = "AGENT_CAPACITY_EXCEEDED"
+	CodeEscalationCooldown = "ESCALATION_COOLDOWN"
 	CodeUnsupportedMedia   = "UNSUPPORTED_MEDIA_TYPE"
 	CodeNotAcceptable      = "NOT_ACCEPTABLE"
 	CodeTooManyRequests    = "TOO_MANY_REQUESTS"
@@ -74,6 +75,15 @@ func InvalidTransition(message string) *AppError {
 func AgentCapacityExceeded(message string) *AppError {
 	return &AppError{
 		Status: fiber.StatusConflict, Code: CodeAgentCapacity, Message: message,
+	}
+}
+
+// EscalationCooldown dipakai saat eskalasi diminta dalam jendela cooldown
+// (otomatis 24 jam, manual 1 jam) sesuai FR-11. Status 409 karena permintaan
+// bertabrakan dengan keadaan tiket, bukan karena input salah.
+func EscalationCooldown(message string) *AppError {
+	return &AppError{
+		Status: fiber.StatusConflict, Code: CodeEscalationCooldown, Message: message,
 	}
 }
 

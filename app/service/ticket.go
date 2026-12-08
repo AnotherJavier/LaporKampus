@@ -11,9 +11,10 @@ import (
 // database, sehingga service dapat menulis tiket, event audit, dan outbox
 // secara atomik tanpa menyentuh pgx.Tx.
 type TicketTxRepos struct {
-	Tickets repository.TicketRepository
-	Events  repository.TicketEventRepository
-	Outbox  repository.TicketOutboxRepository
+	Tickets     repository.TicketRepository
+	Events      repository.TicketEventRepository
+	Outbox      repository.TicketOutboxRepository
+	Escalations repository.EscalationRepository
 }
 
 // TicketTxRunner menjalankan fn di dalam satu transaksi. Implementasi nyata
@@ -34,6 +35,7 @@ type TicketService struct {
 	runTx          TicketTxRunner
 	categories     repository.CategoryRepository
 	tickets        repository.TicketRepository
+	recipients     repository.RecipientRepository
 	agentMaxActive int
 	now            func() time.Time
 }
@@ -45,12 +47,14 @@ func NewTicketService(
 	runTx TicketTxRunner,
 	categories repository.CategoryRepository,
 	tickets repository.TicketRepository,
+	recipients repository.RecipientRepository,
 	agentMaxActive int,
 ) *TicketService {
 	return &TicketService{
 		runTx:          runTx,
 		categories:     categories,
 		tickets:        tickets,
+		recipients:     recipients,
 		agentMaxActive: agentMaxActive,
 		now:            time.Now,
 	}

@@ -92,6 +92,17 @@ type TicketRepository interface {
 	List(ctx context.Context, filter model.TicketFilter) ([]model.Ticket, bool, error)
 	AssignWithQuota(ctx context.Context, ticketID, assigneeID, maxActive int) (model.Ticket, error)
 	UpdateStatus(ctx context.Context, ticketID int, from, to model.TicketStatus, resolvedAt *time.Time) (model.Ticket, error)
+	// UpdateOnEscalation menerapkan efek eskalasi secara atomik: prioritas
+	// berubah, dan assignee diganti ke supervisorID hanya bila assignee saat
+	// ini bukan supervisor (kontrak N1 §2 butir 3). Guard fromPriority membuat
+	// dua eskalasi bersamaan tidak saling menimpa; ketidakcocokan status atau
+	// prioritas dilaporkan sebagai ErrStateConflict.
+	UpdateOnEscalation(
+		ctx context.Context,
+		ticketID int,
+		fromPriority, toPriority model.TicketPriority,
+		supervisorID *int,
+	) (model.Ticket, error)
 }
 
 // TicketEventRepository mendefinisikan kontrak pencatatan riwayat perubahan status tiket.
