@@ -1,60 +1,48 @@
 # Integrasi N3 dan rilis N4
 
-Status: BERJALAN · Service: tests, release · Diperbarui: 2026-12-08 21:06
+Status: BERJALAN · Service: tests, release · Diperbarui: 2026-12-08 21:40
 
 ## Sedang dikerjakan
 
-F13a, follow-up FR-10/11, dan F13b sudah merged. N3 dipecah tiga jalur paralel:
+**N3 SELESAI** — tiga jalur merged, `main` = `3c5840b`:
 
-1. **Javier — role matrix + demo. SELESAI** merged `a258ed3` (PR #49);
-   4/4 check hijau run `48059104273`.
-2. **Irshad — E2E worker SLA. PR #51 terbuka, 4/4 check hijau run
-   `48074486634`; menunggu review + merge.**
-   `tests/integration/sla_scan_e2e_test.go`: `sla:scan` → eskalasi otomatis
-   → outbox → notifikasi, plus idempoten, cooldown, dan tiket selesai.
-3. **Pablo — E2E notifikasi HTTP (BERJALAN).**
-   `tests/integration/notification_http_e2e_test.go`: isolasi antar-user,
-   mark-read idempoten, read-all, unread count.
+| Jalur | PR | Merge | Bukti |
+|---|---|---|---|
+| Javier: role matrix + demo | #49 | `a258ed3` | 10 subtest; demo penuh lulus |
+| Pablo: E2E HTTP notifikasi | #52 | `ea7fed1` | 8 subtest, 4,6 dtk |
+| Irshad: E2E SLA scan | #51 | `3c5840b` | rantai scan→outbox→notifikasi |
 
-N4 menunggu jalur Irshad dan Pablo merged.
+**N4 sedang berjalan**: hardening + dokumentasi rilis + tag `v1.0.0`.
 
 ## Status terakhir
 
-- F13a rate limiting merged `ab7cff5` (PR #45); 4/4 check hijau run
-  `48044370324`.
-- Follow-up FR-10/11 merged `a6d3477` (PR #44): row lock `FindByForUpdate`,
-  test 4 pemanggil paralel, `outboxMaxAttempts` 6.
-- F13b merged `adf5ba8` (PR #47); 4/4 check hijau run `48053332774`.
-- Handoff diperbarui lewat PR #48, squash `57e7c0d`.
-- N3 Javier merged `a258ed3` (PR #49): role matrix 10 subtest lulus di
-  `lapor_kampus_test`; `scripts/demo.sh` lulus penuh terhadap server
-  `role=all` + worker (notifikasi tiket baru 4 detik, penugasan 5 detik,
-  CSAT 201/409, eskalasi HIGH + `due_at` tetap, dasbor resolved=1
-  on_time=1 CSAT=5, `429` + `Retry-After` + `X-RateLimit-*`).
-
-## Keputusan penting
-
-- Integration test wajib database berakhiran `_test` (guard F13b). Jangan
-  jalankan dengan `.env` yang menunjuk DB dev.
-- Role matrix memakai app parsial tanpa Mongo/Redis: route pesan/CSAT tidak
-  dirakit, rate limiter nil (fail-open), dashboard CSAT nil.
-- Demo memakai eskalasi manual; `sla:scan` otomatis diuji Irshad.
-- Backoff outbox 6 percobaan total; eskalasi memakai `SELECT ... FOR UPDATE`.
-- Penerima eskalasi = assignee SETELAH reassignment (supervisor baru) +
-  seluruh supervisor aktif + seluruh admin. Agen lama bukan pemegang tiket,
-  jadi bukan penerima; ini perilaku kode, bukan bug guard.
+- CI tiga PR N3 hijau 4/4 (`48059104273`, `48075088013`, `48077667061`).
+- `TestSLAScanE2E_RantaiEskalasiOtomatisSampaiNotifikasi` lulus lokal
+  0,46 dtk; penerima eskalasi = assignee baru + supervisor + admin (dedupe).
+- README masih menyebut "fitur direncanakan"/"boilerplate" — harus
+  diperbarui sebelum rilis.
+- Belum ada tag rilis maupun GitHub Release.
 
 ## Langkah berikutnya
 
-1. [x] Merge PR role matrix + demo Javier (`a258ed3`).
-2. [ ] Irshad: review + merge PR #51 (`test/irshad/n3-sla-scan-e2e`,
-   commit `5a224ca`). Sudah hijau, tinggal merge.
-3. [ ] Pablo push PR `test/pablo/n3-notification-http-e2e`; review + merge.
-4. [ ] Setelah ketiganya merged: N4 hardening, dokumentasi rilis, tag.
+1. [ ] Regresi N4: `go test ./... -race -shuffle=on`; integrasi 2× di
+   `lapor_kampus_test`; gofmt/vet bersih.
+2. [ ] Perbarui README (fitur FR-01–FR-15, status rilis, seed, demo).
+3. [ ] Tulis `docs/RELEASE_NOTES_v1.0.0.md`.
+4. [ ] Rapikan komentar usang "tiga penerima" di `sla_scan_e2e_test.go`.
+5. [ ] PR rilis, 4/4 check hijau, merge.
+6. [ ] Tag `v1.0.0` + GitHub Release; verifikasi lalu hapus handoff ini.
+
+## Keputusan penting
+
+- Integration test wajib database berakhiran `_test` (guard F13b).
+- Role matrix memakai app parsial tanpa Mongo/Redis; demo memakai stack penuh.
+- Backoff outbox 6 percobaan total; eskalasi memakai `SELECT ... FOR UPDATE`.
+- Penerima `ticket.escalated` = assignee setelah reassignment + supervisor
+  aktif + admin; agen lama tidak lagi pemegang tiket.
 
 ## Jangan lakukan
 
 - Jangan mengubah migrasi `000003`–`000006`.
-- Jangan menandai FR-11/FR-13 selesai penuh sebelum N3 dan rilis.
-- Jangan menambah helper generik di `tests/integration/` tanpa prefiks topik;
-  jalur N3 menulis berkas berbeda agar tidak bentrok saat squash merge.
+- Jangan menjalankan perintah DB destruktif atau force-push.
+- Jangan menutup handoff ini sebelum tag + release terverifikasi.
