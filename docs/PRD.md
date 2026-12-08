@@ -215,7 +215,7 @@ UNSUPPORTED_MEDIA_TYPE  NOT_ACCEPTABLE    TOO_MANY_REQUESTS
 RATE_LIMITED         INTERNAL_ERROR       SERVICE_UNAVAILABLE
 ```
 
-Endpoint yang direncanakan:
+Endpoint:
 
 | Method | Path | Hak akses |
 |---|---|---|
@@ -306,8 +306,8 @@ Jangan menambah endpoint di luar tabel ini tanpa memperbarui PRD.
 - Ticket PostgreSQL diverifikasi sebelum tulis Mongo; no transaksi
   lintas database; no driver type di `app/model`.
 - Mongo `ticket_messages`; index `(ticket_id, created_at)`; `EnsureIndexes`.
-- `repository.MessageRepository`, `route.MessageHandler`, inert
-  `registerMessages`; service implementation menyusul.
+- `repository.MessageRepository`, `route.MessageHandler`,
+  `registerMessages`; implementasi service di `app/service/message.go`.
 
 ### Kontrak FR-12 — CSAT
 

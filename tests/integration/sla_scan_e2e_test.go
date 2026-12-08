@@ -187,7 +187,8 @@ func slaScanOutboxIDForTicket(t *testing.T, pool *pgxpool.Pool, ticketID int) in
 
 // slaScanAssertAutoEscalation memverifikasi seluruh efek HandleScan pertama:
 // prioritas naik, assignee jadi supervisor, riwayat oleh sistem (tanpa
-// user), satu baris outbox, dan payload berisi tiga penerima tanpa duplikat.
+// user), satu baris outbox, dan payload berisi penerima yang diharapkan
+// tanpa duplikat.
 func slaScanAssertAutoEscalation(
 	t *testing.T,
 	pool *pgxpool.Pool,
@@ -344,8 +345,8 @@ func slaScanAssertNotifications(
 	}
 }
 
-// slaScanAssertNotificationCount memastikan total baris notifications tetap
-// tiga setelah HandleSend dijalankan dua kali (idempoten).
+// slaScanAssertNotificationCount memastikan total baris notifications tidak
+// bertambah setelah HandleSend dijalankan dua kali (idempoten).
 func slaScanAssertNotificationCount(t *testing.T, pool *pgxpool.Pool, want int) {
 	t.Helper()
 	var count int

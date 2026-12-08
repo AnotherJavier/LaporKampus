@@ -17,7 +17,7 @@ Pekerjaan yang masih berjalan ada di `handoffs/`; pengetahuan selesai ada di `do
 | Verifikasi | Test RED sebelum fix: `penerima = [9 10 11], ingin [3 9 10 11]`. Setelah fix: unit `TestEscalationRecipientsSertakanAgenLamaSaatSupervisorMengambilAlih` PASS; `TestSLAScanE2E_RantaiEskalasiOtomatisSampaiNotifikasi` PASS dengan 3 task/3 notifikasi; `TestEscalateEndpoint_PermissionCooldownDanEfekAtomik` PASS dengan agen lama di payload. `go test ./...` lulus (app/service 24,6 dtk); integrasi penuh 46,0 dtk dengan Mongo/Redis. |
 | Pelajaran | Ekspektasi test yang diubah agar cocok dengan implementasi adalah sinyal bahaya, terutama saat spec/prompt eksplisit. Unit test dengan fake yang selalu "tidak ada supervisor" tidak pernah menguji jalur reassignment; paksa jalur nyata dengan supervisor dipilih. |
 | Log Keyword | `ticket.escalated`, `recipient_ids`, `escalationRecipients`, `updated`, `FindLeastLoadedSupervisor`, `sla_scan_e2e_test`, `Fix #5`, `handoffs/f13b-n3-release.md` |
-| Deploy | PENDING verifikasi — isi setelah PR merged dan 4/4 check hijau |
+| Deploy | ✅ LIVE 2026-12-08 — PR #53 squash `5b3cef8`; 4/4 check hijau run `48087463346` |
 
 ---
 
