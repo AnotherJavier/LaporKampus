@@ -123,7 +123,9 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 	jwtManager := helper.NewJWTManager(jwtCfg.Secret, jwtCfg.Issuer, jwtCfg.AccessTTL)
 	userRepo := repository.NewUserRepository(pool)
 	refreshRepo := repository.NewRefreshTokenRepository(pool)
+	jwtManager.SetTokenVersionChecker(userRepo)
 	authService := service.NewAuthService(userRepo, refreshRepo, jwtManager, jwtCfg.RefreshTTL)
+	userService := service.NewUserService(userRepo, refreshRepo)
 
 	categoryRepo := repository.NewCategoryRepository(pool)
 	ticketRepo := repository.NewTicketRepository(pool)
@@ -153,6 +155,7 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 		JWT:         jwtManager,
 		Permissions: helper.DefaultPermissionSet(),
 		Auth:        authService,
+		User:        userService,
 		Category:    categoryService,
 		Ticket:      ticketService,
 		AppName:     config.GetEnv("APP_NAME", "LaporKampus"),

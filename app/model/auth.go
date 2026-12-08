@@ -35,7 +35,8 @@ type RefreshToken struct {
 
 // AuthUser adalah identitas yang ditempelkan ke context setelah token valid.
 type AuthUser struct {
-	UserID   int    `json:"user_id"`
-	Username string `json:"username"`
-	Role     string `json:"role"`
+	UserID       int    `json:"user_id"`
+	Username     string `json:"username"`
+	Role         string `json:"role"`
+	TokenVersion int    `json:"-"`
 }

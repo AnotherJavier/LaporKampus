@@ -17,6 +17,7 @@ import (
 	"github.com/vyerru/lapor-kampus/app/repository"
 	"github.com/vyerru/lapor-kampus/config"
 	"github.com/vyerru/lapor-kampus/database"
+	"github.com/vyerru/lapor-kampus/helper"
 )
 
 func setupTestPool(t *testing.T) *pgxpool.Pool {
@@ -33,13 +34,21 @@ func setupTestPool(t *testing.T) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 
-	migrationPath := filepath.Join("..", "..", "migrations", "000001_init.up.sql")
-	ddl, err := os.ReadFile(migrationPath)
+	migrationPaths, err := filepath.Glob(filepath.Join("..", "..", "migrations", "*.up.sql"))
 	if err != nil {
-		t.Fatalf("gagal membaca migrasi %s: %v", migrationPath, err)
+		t.Fatalf("gagal membaca daftar migrasi: %v", err)
 	}
-	if _, err := pool.Exec(ctx, string(ddl)); err != nil {
-		t.Fatalf("gagal menerapkan skema migrasi: %v", err)
+	if len(migrationPaths) == 0 {
+		t.Fatal("tidak ada berkas migrasi up yang ditemukan")
+	}
+	for _, migrationPath := range migrationPaths {
+		ddl, err := os.ReadFile(migrationPath)
+		if err != nil {
+			t.Fatalf("gagal membaca migrasi %s: %v", migrationPath, err)
+		}
+		if _, err := pool.Exec(ctx, string(ddl)); err != nil {
+			t.Fatalf("gagal menerapkan migrasi %s: %v", migrationPath, err)
+		}
 	}
 
 	resetAuthTables(t, pool)
@@ -177,36 +186,48 @@ func TestUserRepository_List(t *testing.T) {
 		}
 	}
 
-	// Pagination & Sorting DESC
-	items, total, err := repo.List(ctx, model.ListQuery{
-		Page:  1,
-		Limit: 2,
-		Sort:  "id",
-		Order: "desc",
-	})
+	// Pagination keyset ASC: dua baris pertama, masih ada sisa.
+	items, hasMore, err := repo.List(ctx, model.CursorQuery{Limit: 2})
 	if err != nil {
 		t.Fatalf("List gagal: %v", err)
 	}
-	if total != 3 || len(items) != 2 {
-		t.Fatalf("List pagination = (len=%d, total=%d), ingin (len=2, total=3)", len(items), total)
+	if !hasMore || len(items) != 2 {
+		t.Fatalf("List = (len=%d, hasMore=%v), ingin (len=2, hasMore=true)", len(items), hasMore)
 	}
-	if items[0].Username != "dedi.nonaktif" {
-		t.Fatalf("urutan pertama DESC = %q, ingin dedi.nonaktif", items[0].Username)
+	if items[0].Username != "andi.mahasiswa" || items[1].Username != "citra.agen" {
+		t.Fatalf("urutan pertama = %q, %q, ingin andi lalu citra", items[0].Username, items[1].Username)
 	}
 
-	// Filter IsActive & Search
+	// Halaman kedua lewat cursor tidak mengulang baris pertama.
+	cursor := helper.EncodeCursor(items[1].CreatedAt, items[1].ID)
+	after, hasMoreAfter, err := repo.List(ctx, model.CursorQuery{
+		Limit: 2,
+		After: &model.Cursor{CreatedAt: items[1].CreatedAt, ID: items[1].ID},
+	})
+	if err != nil {
+		t.Fatalf("List cursor gagal: %v", err)
+	}
+	if hasMoreAfter || len(after) != 1 || after[0].Username != "dedi.nonaktif" {
+		t.Fatalf("List cursor = (%+v, hasMore=%v), ingin hanya dedi.nonaktif", after, hasMoreAfter)
+	}
+	if cursor == "" {
+		t.Fatal("cursor yang dikodekan tidak boleh kosong")
+	}
+
+	// Filter IsActive, Role, dan Search.
 	activeOnly := true
-	filtered, filteredTotal, err := repo.List(ctx, model.ListQuery{
-		Page:     1,
+	roleAgen := model.RoleAgen
+	filtered, filteredHasMore, err := repo.List(ctx, model.CursorQuery{
 		Limit:    10,
 		Search:   "citra",
 		IsActive: &activeOnly,
+		Role:     &roleAgen,
 	})
 	if err != nil {
 		t.Fatalf("List filter gagal: %v", err)
 	}
-	if filteredTotal != 1 || len(filtered) != 1 || filtered[0].Username != "citra.agen" {
-		t.Fatalf("List filter = (%+v, total=%d), ingin hanya citra.agen", filtered, filteredTotal)
+	if filteredHasMore || len(filtered) != 1 || filtered[0].Username != "citra.agen" {
+		t.Fatalf("List filter = (%+v, hasMore=%v), ingin hanya citra.agen", filtered, filteredHasMore)
 	}
 }
 

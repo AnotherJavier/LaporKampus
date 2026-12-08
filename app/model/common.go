@@ -34,6 +34,7 @@ type CursorQuery struct {
 	Limit    int
 	Search   string
 	IsActive *bool
+	Role     *string
 	After    *Cursor
 }
 
