@@ -61,6 +61,13 @@ func (fakeRemainingHandler) Patch(c *fiber.Ctx) error      { return nil }
 func (fakeRemainingHandler) AssignRole(c *fiber.Ctx) error { return nil }
 func (fakeRemainingHandler) SetActive(c *fiber.Ctx) error  { return nil }
 
+func (fakeRemainingHandler) UnreadCount(c *fiber.Ctx) error { return nil }
+func (fakeRemainingHandler) MarkRead(c *fiber.Ctx) error    { return nil }
+func (fakeRemainingHandler) MarkAllRead(c *fiber.Ctx) error { return nil }
+func (fakeRemainingHandler) Escalate(c *fiber.Ctx) error    { return nil }
+func (fakeRemainingHandler) Summary(c *fiber.Ctx) error     { return nil }
+func (fakeRemainingHandler) Agents(c *fiber.Ctx) error      { return nil }
+
 func assertRoutePresent(t *testing.T, app *fiber.App, method, path string) {
 	t.Helper()
 	for _, route := range app.GetRoutes() {

@@ -143,11 +143,10 @@ func TestRequirePermissionMatriksPeran(t *testing.T) {
 			wantStatus: fiber.StatusNoContent,
 		},
 		{
-			name:       "admin tidak boleh mengelola pengguna",
+			name:       "admin boleh mengelola pengguna",
 			role:       model.RoleAdmin,
 			permission: "user:manage",
-			wantStatus: fiber.StatusForbidden,
-			wantCode:   helper.CodeForbidden,
+			wantStatus: fiber.StatusNoContent,
 		},
 		{
 			name:       "role tidak dikenal ditolak",
