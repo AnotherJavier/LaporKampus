@@ -123,13 +123,25 @@ func (s *TicketService) UpdateStatus(c *fiber.Ctx) error {
 	// RESOLVED, dan dikosongkan saat pemohon membuka kembali tiket. Transisi
 	// lain (mis. RESOLVED -> CLOSED) harus mempertahankan waktu penyelesaian.
 	resolvedAt := ticket.ResolvedAt
+	occurredAt := s.now().UTC()
 	switch {
 	case to == model.TicketStatusResolved:
-		now := s.now().UTC()
-		resolvedAt = &now
+		resolvedAt = &occurredAt
 	case from == model.TicketStatusResolved && to == model.TicketStatusOpen:
 		resolvedAt = nil
 	}
+
+	// Penerima: requester + assignee, kecuali aktor. Assignee kosong saat tiket
+	// belum pernah ditugaskan, jadi kelompoknya disusun kondisional.
+	var assignees []int
+	if ticket.AssigneeID != nil {
+		assignees = []int{*ticket.AssigneeID}
+	}
+	active, err := s.recipients.ActiveByIDs(ctx, append([]int{ticket.RequesterID}, assignees...))
+	if err != nil {
+		return helper.Internal(err)
+	}
+	recipients := notificationRecipients(user.UserID, active)
 
 	var updated model.Ticket
 	err = s.runTx(ctx, func(tx TicketTxRepos) error {
@@ -148,11 +160,11 @@ func (s *TicketService) UpdateStatus(c *fiber.Ctx) error {
 			return err
 		}
 
-		payload, err := ticketEventPayload(next, "ticket.status_changed")
+		payload, err := ticketEventPayload(next, model.EventTicketStatusChanged, user.UserID, recipients, occurredAt)
 		if err != nil {
 			return err
 		}
-		return tx.Outbox.Create(ctx, ticketID, "ticket.status_changed", payload)
+		return tx.Outbox.Create(ctx, ticketID, model.EventTicketStatusChanged, payload)
 	})
 	if err != nil {
 		if errors.Is(err, repository.ErrStateConflict) {

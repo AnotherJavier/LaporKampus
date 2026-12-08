@@ -3,7 +3,7 @@ package service
 import "testing"
 
 func TestNewTicketService(t *testing.T) {
-	svc := NewTicketService(nil, nil, nil, 10)
+	svc := NewTicketService(nil, nil, nil, nil, 10)
 	if svc == nil {
 		t.Fatal("NewTicketService mengembalikan nil")
 	}

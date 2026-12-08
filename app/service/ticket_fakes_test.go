@@ -124,6 +124,34 @@ func (f *fakeEventRepo) Create(_ context.Context, event model.TicketEvent) error
 	return nil
 }
 
+// fakeRecipientRepo menyediakan penerima notifikasi untuk producer. Bawaannya
+// mengembalikan id yang diminta, meniru semua user sedang aktif.
+type fakeRecipientRepo struct {
+	roles  []int
+	active []int
+	err    error
+}
+
+func (f *fakeRecipientRepo) ActiveByRoles(_ context.Context, _ ...string) ([]int, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.roles == nil {
+		return []int{}, nil
+	}
+	return f.roles, nil
+}
+
+func (f *fakeRecipientRepo) ActiveByIDs(_ context.Context, ids []int) ([]int, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.active != nil {
+		return f.active, nil
+	}
+	return ids, nil
+}
+
 type outboxEntry struct {
 	ticketID int
 	event    string
@@ -153,6 +181,7 @@ type ticketFixture struct {
 	categories    *fakeCategoryRepo
 	events        *fakeEventRepo
 	outbox        *fakeOutboxRepo
+	recipients    *fakeRecipientRepo
 	user          model.AuthUser
 	authenticated bool
 	now           time.Time
@@ -169,6 +198,7 @@ func newTicketFixture(t *testing.T) *ticketFixture {
 		categories:    &fakeCategoryRepo{},
 		events:        &fakeEventRepo{},
 		outbox:        &fakeOutboxRepo{},
+		recipients:    &fakeRecipientRepo{},
 		authenticated: true,
 		user:          model.AuthUser{UserID: 1, Username: "uji", Role: model.RoleMahasiswa},
 		now:           time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC),
@@ -182,7 +212,7 @@ func newTicketFixture(t *testing.T) *ticketFixture {
 		return fn(TicketTxRepos{Tickets: f.tickets, Events: f.events, Outbox: f.outbox})
 	}
 
-	ticketSvc := NewTicketService(runTx, f.categories, f.tickets, 10)
+	ticketSvc := NewTicketService(runTx, f.categories, f.tickets, f.recipients, 10)
 	ticketSvc.now = func() time.Time { return f.now }
 	categorySvc := NewCategoryService(f.categories)
 

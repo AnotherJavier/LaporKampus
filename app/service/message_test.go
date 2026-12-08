@@ -50,23 +50,27 @@ func (f *fakeMessageRepo) List(
 }
 
 type messageFixture struct {
-	t        *testing.T
-	app      *fiber.App
-	tickets  *fakeTicketRepo
-	messages *fakeMessageRepo
-	user     model.AuthUser
-	now      time.Time
+	t          *testing.T
+	app        *fiber.App
+	tickets    *fakeTicketRepo
+	messages   *fakeMessageRepo
+	recipients *fakeRecipientRepo
+	outbox     *fakeOutboxRepo
+	user       model.AuthUser
+	now        time.Time
 }
 
 func newMessageFixture(t *testing.T) *messageFixture {
 	t.Helper()
 
 	f := &messageFixture{
-		t:        t,
-		tickets:  &fakeTicketRepo{},
-		messages: &fakeMessageRepo{},
-		user:     model.AuthUser{UserID: 7, Role: model.RoleMahasiswa},
-		now:      time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC),
+		t:          t,
+		tickets:    &fakeTicketRepo{},
+		messages:   &fakeMessageRepo{},
+		recipients: &fakeRecipientRepo{},
+		outbox:     &fakeOutboxRepo{},
+		user:       model.AuthUser{UserID: 7, Role: model.RoleMahasiswa},
+		now:        time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC),
 	}
 	f.tickets.findByIDFn = func(_ context.Context, id int) (model.Ticket, error) {
 		if id != 5 {
@@ -79,10 +83,10 @@ func newMessageFixture(t *testing.T) *messageFixture {
 		}, nil
 	}
 
-	svc := NewMessageService(f.tickets, f.messages)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	svc := NewMessageService(f.tickets, f.messages, f.recipients, f.outbox, logger)
 	svc.now = func() time.Time { return f.now }
 
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	app := config.NewApp(logger, route.Dependencies{})
 	auth := func(c *fiber.Ctx) error {
 		c.Locals(helper.LocalsAuthUser, f.user)

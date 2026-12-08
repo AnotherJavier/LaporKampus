@@ -71,12 +71,48 @@ func TestCreateTicketBerhasil(t *testing.T) {
 	if len(f.outbox.entries) != 1 || f.outbox.entries[0].event != "ticket.created" {
 		t.Fatalf("outbox tidak sesuai: %+v", f.outbox.entries)
 	}
-	var payload map[string]any
-	if err := json.Unmarshal(f.outbox.entries[0].payload, &payload); err != nil {
-		t.Fatalf("payload outbox bukan JSON: %v", err)
+	payload := decodeOutboxPayload(t, f.outbox.entries[0].payload)
+	if payload.TicketCode != "TKT-00000011" {
+		t.Fatalf("ticket_code = %q", payload.TicketCode)
 	}
-	if payload["code"] != "TKT-00000011" {
-		t.Fatalf("payload code = %v", payload["code"])
+	if payload.ActorID != 3 {
+		t.Fatalf("actor_id = %d, ingin 3", payload.ActorID)
+	}
+	if payload.Event != model.EventTicketCreated || payload.Status != model.TicketStatusOpen {
+		t.Fatalf("event/status payload tidak sesuai: %+v", payload)
+	}
+	if !payload.OccurredAt.Equal(f.now) {
+		t.Fatalf("occurred_at = %v, ingin %v", payload.OccurredAt, f.now)
+	}
+}
+
+// decodeOutboxPayload membaca payload outbox dengan tipe yang sama seperti
+// consumer, sehingga kesalahan nama kunci langsung menggagalkan test.
+func decodeOutboxPayload(t *testing.T, raw []byte) model.OutboxPayload {
+	t.Helper()
+	var payload model.OutboxPayload
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatalf("payload outbox bukan JSON kontrak: %v", err)
+	}
+	return payload
+}
+
+func TestCreateTicketPenerimaSupervisorDanAdmin(t *testing.T) {
+	f := newTicketFixture(t)
+	f.user = model.AuthUser{UserID: 3, Role: model.RoleMahasiswa}
+	f.recipients.roles = []int{3, 7, 9, 7}
+	f.categories.findByIDFn = func(_ context.Context, _ int) (model.Category, error) {
+		return model.Category{ID: 2, SLAHours: 4, IsActive: true}, nil
+	}
+
+	resp := f.request(http.MethodPost, "/tickets",
+		`{"category_id":2,"subject":"Server lambat","description":"Portal lambat sejak pagi"}`)
+	f.expectStatus(resp, http.StatusCreated)
+
+	payload := decodeOutboxPayload(t, f.outbox.entries[0].payload)
+	// Aktor (3) dibuang, duplikat (7) disatukan, urutan asli dipertahankan.
+	if len(payload.RecipientIDs) != 2 || payload.RecipientIDs[0] != 7 || payload.RecipientIDs[1] != 9 {
+		t.Fatalf("recipient_ids = %v, ingin [7 9]", payload.RecipientIDs)
 	}
 }
 

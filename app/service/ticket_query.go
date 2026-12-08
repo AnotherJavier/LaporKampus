@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v2"
 
@@ -68,6 +69,14 @@ func (s *TicketService) Create(c *fiber.Ctx) error {
 		UpdatedAt:   now,
 	}
 
+	// Penerima dihitung di luar transaksi: daftar beku saat event terjadi dan
+	// kegagalan query tidak perlu membatalkan tiket yang sudah divalidasi.
+	supervisors, err := s.recipients.ActiveByRoles(ctx, model.RoleSupervisor, model.RoleAdmin)
+	if err != nil {
+		return helper.Internal(err)
+	}
+	recipients := notificationRecipients(user.UserID, supervisors)
+
 	err = s.runTx(ctx, func(tx TicketTxRepos) error {
 		created, err := tx.Tickets.Create(ctx, ticket)
 		if err != nil {
@@ -83,11 +92,11 @@ func (s *TicketService) Create(c *fiber.Ctx) error {
 			return err
 		}
 
-		payload, err := ticketEventPayload(created, "ticket.created")
+		payload, err := ticketEventPayload(created, model.EventTicketCreated, user.UserID, recipients, now)
 		if err != nil {
 			return err
 		}
-		return tx.Outbox.Create(ctx, created.ID, "ticket.created", payload)
+		return tx.Outbox.Create(ctx, created.ID, model.EventTicketCreated, payload)
 	})
 	if err != nil {
 		return helper.Internal(err)
@@ -230,15 +239,52 @@ func parsePositiveQueryInt(c *fiber.Ctx, name string) (*int, error) {
 	return &value, nil
 }
 
-// ticketEventPayload menyusun isi outbox yang ringkas dan stabil. Payload
-// selalu JSON valid dan tidak memuat deskripsi tiket.
-func ticketEventPayload(ticket model.Ticket, event string) ([]byte, error) {
-	return json.Marshal(map[string]any{
-		"event":       event,
-		"ticket_id":   ticket.ID,
-		"code":        ticket.Code,
-		"status":      ticket.Status,
-		"assignee_id": ticket.AssigneeID,
-		"due_at":      ticket.DueAt.UTC(),
+// maxRecipients adalah batas fan-out satu event sesuai kontrak N1 §1.
+const maxRecipients = 50
+
+// ticketEventPayload menyusun isi outbox sesuai kontrak N1 §1. Payload selalu
+// JSON valid dan tidak memuat deskripsi tiket. Status dan subjek ikut ditulis
+// agar worker dapat menyusun judul/isi notifikasi tanpa query tambahan.
+func ticketEventPayload(
+	ticket model.Ticket,
+	event string,
+	actorID int,
+	recipients []int,
+	occurredAt time.Time,
+) ([]byte, error) {
+	return json.Marshal(model.OutboxPayload{
+		Event:        event,
+		TicketID:     ticket.ID,
+		TicketCode:   ticket.Code,
+		ActorID:      actorID,
+		RecipientIDs: recipients,
+		OccurredAt:   occurredAt.UTC(),
+		Status:       ticket.Status,
+		Subject:      ticket.Subject,
 	})
+}
+
+// notificationRecipients menggabungkan id dari beberapa kelompok, membuang
+// duplikat, aktor, dan id tak valid, lalu memotong pada maxRecipients.
+func notificationRecipients(actorID int, groups ...[]int) []int {
+	seen := make(map[int]struct{}, 8)
+	recipients := make([]int, 0, 8)
+
+	for _, group := range groups {
+		for _, id := range group {
+			if id <= 0 || id == actorID {
+				continue
+			}
+			if _, duplicate := seen[id]; duplicate {
+				continue
+			}
+			seen[id] = struct{}{}
+			recipients = append(recipients, id)
+			if len(recipients) == maxRecipients {
+				return recipients
+			}
+		}
+	}
+
+	return recipients
 }

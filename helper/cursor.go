@@ -49,6 +49,46 @@ func DecodeCursor(encoded string) (model.Cursor, error) {
 	return model.Cursor{CreatedAt: time.Unix(0, nanos).UTC(), ID: id}, nil
 }
 
+// EncodeNotificationCursor menyusun cursor notifikasi. ID notifikasi adalah
+// BIGSERIAL, jadi bagian kedua cursor memakai int64 agar tidak bergantung
+// pada lebar `int` platform.
+func EncodeNotificationCursor(createdAt time.Time, id int64) string {
+	raw := strconv.FormatInt(createdAt.UTC().UnixNano(), 10) +
+		"|" + strconv.FormatInt(id, 10)
+	return base64.RawURLEncoding.EncodeToString([]byte(raw))
+}
+
+func DecodeNotificationCursor(encoded string) (model.NotificationCursor, error) {
+	if strings.TrimSpace(encoded) == "" {
+		return model.NotificationCursor{}, ErrInvalidCursor
+	}
+
+	decoded, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		return model.NotificationCursor{}, ErrInvalidCursor
+	}
+
+	parts := strings.Split(string(decoded), "|")
+	if len(parts) != 2 {
+		return model.NotificationCursor{}, ErrInvalidCursor
+	}
+
+	nanos, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil {
+		return model.NotificationCursor{}, ErrInvalidCursor
+	}
+
+	id, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || id < 1 {
+		return model.NotificationCursor{}, ErrInvalidCursor
+	}
+
+	return model.NotificationCursor{
+		CreatedAt: time.Unix(0, nanos).UTC(),
+		ID:        id,
+	}, nil
+}
+
 // EncodeMessageCursor menyusun cursor pesan tiket. Kuncinya tetap
 // (created_at,id), tetapi ID pesan berupa ObjectID MongoDB sehingga bagian
 // kedua cursor adalah string, bukan angka.
