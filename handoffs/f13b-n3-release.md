@@ -1,6 +1,6 @@
 # Integrasi N3 dan rilis N4
 
-Status: BERJALAN · Service: tests, release · Diperbarui: 2026-12-08 19:35
+Status: BERJALAN · Service: tests, release · Diperbarui: 2026-12-08 21:06
 
 ## Sedang dikerjakan
 
@@ -8,9 +8,10 @@ F13a, follow-up FR-10/11, dan F13b sudah merged. N3 dipecah tiga jalur paralel:
 
 1. **Javier — role matrix + demo. SELESAI** merged `a258ed3` (PR #49);
    4/4 check hijau run `48059104273`.
-2. **Irshad — E2E worker SLA (BERJALAN).**
+2. **Irshad — E2E worker SLA. PR #51 terbuka, 4/4 check hijau run
+   `48074486634`; menunggu review + merge.**
    `tests/integration/sla_scan_e2e_test.go`: `sla:scan` → eskalasi otomatis
-   → outbox → notifikasi, plus cooldown dan tiket selesai.
+   → outbox → notifikasi, plus idempoten, cooldown, dan tiket selesai.
 3. **Pablo — E2E notifikasi HTTP (BERJALAN).**
    `tests/integration/notification_http_e2e_test.go`: isolasi antar-user,
    mark-read idempoten, read-all, unread count.
@@ -39,11 +40,15 @@ N4 menunggu jalur Irshad dan Pablo merged.
   dirakit, rate limiter nil (fail-open), dashboard CSAT nil.
 - Demo memakai eskalasi manual; `sla:scan` otomatis diuji Irshad.
 - Backoff outbox 6 percobaan total; eskalasi memakai `SELECT ... FOR UPDATE`.
+- Penerima eskalasi = assignee SETELAH reassignment (supervisor baru) +
+  seluruh supervisor aktif + seluruh admin. Agen lama bukan pemegang tiket,
+  jadi bukan penerima; ini perilaku kode, bukan bug guard.
 
 ## Langkah berikutnya
 
 1. [x] Merge PR role matrix + demo Javier (`a258ed3`).
-2. [ ] Irshad push PR `test/irshad/n3-sla-scan-e2e`; review + merge.
+2. [ ] Irshad: review + merge PR #51 (`test/irshad/n3-sla-scan-e2e`,
+   commit `5a224ca`). Sudah hijau, tinggal merge.
 3. [ ] Pablo push PR `test/pablo/n3-notification-http-e2e`; review + merge.
 4. [ ] Setelah ketiganya merged: N4 hardening, dokumentasi rilis, tag.
 
