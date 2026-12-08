@@ -1,13 +1,21 @@
 # Outbox → notifikasi in-app + eskalasi SLA (FR-10, FR-11)
 
-Status: DITUNDA (merge PR #42) · Service: app/service, app/repository, worker · Diperbarui: 2026-12-08 18:10
+Status: DITUNDA (merge PR #42) · Service: app/service, app/repository, worker · Diperbarui: 2026-12-08 18:55
 
 ## Sedang dikerjakan
-Tak ada lagi. I1–I3 selesai, terverifikasi, di-commit, di-push, dan PR sudah
-dibuka: https://github.com/AnotherJavier/LaporKampus/pull/42
-(`feat/irsad/outbox-notifications-escalation` → `main`, 41 file, +4717/−90).
+Tak ada lagi. I1–I3 selesai, terverifikasi, di-commit, dan PR sudah dibuka:
+https://github.com/AnotherJavier/LaporKampus/pull/42
+(41 file, +4717/−90). Bentrok dengan dashboard FR-13 (#41) yang ter-merge ke
+main sudah diatasi lewat merge commit `c97a4fe`.
 
 ## Status terakhir
+- CI penuh lulus di run `48038095495` (setelah merge): `Lint, Vet, Test & Build`
+  (termasuk `go test -race -shuffle=on`), `golangci-lint`, `govulncheck`,
+  dan `Integration Test` — semua hijau.
+- Uji lokal (di mesin, tanpa `gcc` sehingga `-race` hanya jalan di CI):
+  `go test ./...` hijau, `go vet ./...` bersih,
+  `go test -tags=integration ./tests/integration/` hijau.
+- Bug Asynq opsi di `NewTask` sudah diperbaiki; lihat Fix #2 `CHANGELOG_FIXES.md`.
 - I1: relay, sender, repository (recipient/outbox-relay/notification), payload
   producer, `MessageService`, `config/queue.go`, `main.go`, `worker.go`.
 - I2: `service/notification.go` (List/UnreadCount/MarkRead/MarkAllRead),
