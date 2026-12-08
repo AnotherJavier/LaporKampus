@@ -50,17 +50,18 @@ func TestSLAScanE2E_RantaiEskalasiOtomatisSampaiNotifikasi(t *testing.T) {
 	if err := svc.HandleScan(ctx, asynq.NewTask(model.TaskScanSLA, nil)); err != nil {
 		t.Fatalf("HandleScan pertama gagal: %v", err)
 	}
-	// Kontrak penerima: assignee SETELAH reassignment (supervisor baru) +
-	// seluruh supervisor + seluruh admin; agen lama tidak lagi pemegang tiket.
+	// Kontrak penerima: assignee SEBELUM reassignment (agen yang pekerjaannya
+	// diambil alih) + seluruh supervisor + seluruh admin. Agen lama tetap
+	// menerima notifikasi eskalasi meskipun assignee tiket sudah pindah.
 	slaScanAssertAutoEscalation(t, pool, ticket.ID, supervisor.ID,
-		[]int{supervisor.ID, admin.ID})
+		[]int{agen.ID, supervisor.ID, admin.ID})
 
 	// --- Skenario 3: relay mem-fan-out satu task per penerima ---
 	if err := relay.RunOnce(ctx); err != nil {
 		t.Fatalf("relay RunOnce gagal: %v", err)
 	}
 	outboxID := slaScanOutboxIDForTicket(t, pool, ticket.ID)
-	slaScanAssertEnqueuedTasks(t, fake, outboxID, 2)
+	slaScanAssertEnqueuedTasks(t, fake, outboxID, 3)
 
 	// --- Skenario 4: HandleSend per task mencatat notifikasi ---
 	for i, task := range fake.tasks {
@@ -69,7 +70,7 @@ func TestSLAScanE2E_RantaiEskalasiOtomatisSampaiNotifikasi(t *testing.T) {
 		}
 	}
 	slaScanAssertNotifications(t, pool, ticket.ID, outboxID,
-		[]int{supervisor.ID, admin.ID})
+		[]int{agen.ID, supervisor.ID, admin.ID})
 
 	// --- Skenario 5: HandleSend ulang tetap idempoten ---
 	for i, task := range fake.tasks {
@@ -77,7 +78,7 @@ func TestSLAScanE2E_RantaiEskalasiOtomatisSampaiNotifikasi(t *testing.T) {
 			t.Fatalf("HandleSend ulang %s gagal: %v", slaScanTaskID(t, fake.optsIn[i]), err)
 		}
 	}
-	slaScanAssertNotificationCount(t, pool, 2)
+	slaScanAssertNotificationCount(t, pool, 3)
 
 	// --- Skenario 6: HandleScan kedua tidak menambah apa pun (cooldown) ---
 	if err := svc.HandleScan(ctx, asynq.NewTask(model.TaskScanSLA, nil)); err != nil {

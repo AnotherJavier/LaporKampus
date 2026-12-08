@@ -38,7 +38,12 @@ worker → INSERT notifications ON CONFLICT (outbox_id,user_id) DO NOTHING
 | `ticket.assigned` | assignee |
 | `ticket.status_changed` | requester + assignee |
 | `ticket.message_created` | lawan bicara (requester ↔ assignee); tanpa assignee → supervisor |
-| `ticket.escalated` | assignee + supervisor + admin |
+| `ticket.escalated` | assignee sebelum eskalasi + supervisor + admin |
+
+> Pada eskalasi, `assignee` yang dimaksud adalah pemegang tiket **sebelum**
+> reassignment, yaitu agen yang pekerjaannya diambil alih. Supervisor tujuan
+> sudah tercakup dalam kelompok `supervisor`, sehingga agen lama tetap
+> menerima notifikasi meskipun `assignee_id` tiket sudah pindah.
 
 Maksimum 50 penerima per event. Penerima nonaktif (`is_active=false`) dilewati.
 Judul/body disusun worker dari `event_type` + payload; payload memuat

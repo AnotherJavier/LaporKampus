@@ -1,45 +1,45 @@
 # Integrasi N3 dan rilis N4
 
-Status: BERJALAN · Service: tests, release · Diperbarui: 2026-12-08 21:40
+Status: BERJALAN · Service: tests, release · Diperbarui: 2026-12-08 22:00
 
 ## Sedang dikerjakan
 
-**N3 SELESAI** — tiga jalur merged, `main` = `3c5840b`:
+**Fix #5 — penerima notifikasi eskalasi.** Branch
+`fix/javier/escalation-recipients`. Agen lama tidak menerima notifikasi
+`ticket.escalated` karena penerima dihitung setelah reassignment ke
+supervisor. Perbaikan: hitung dari tiket **sebelum** reassignment (`ticket`,
+bukan `updated`). Unit test RED terbukti `[9 10 11]` vs `[3 9 10 11]`;
+setelah fix unit + integrasi hijau.
 
-| Jalur | PR | Merge | Bukti |
-|---|---|---|---|
-| Javier: role matrix + demo | #49 | `a258ed3` | 10 subtest; demo penuh lulus |
-| Pablo: E2E HTTP notifikasi | #52 | `ea7fed1` | 8 subtest, 4,6 dtk |
-| Irshad: E2E SLA scan | #51 | `3c5840b` | rantai scan→outbox→notifikasi |
-
-**N4 sedang berjalan**: hardening + dokumentasi rilis + tag `v1.0.0`.
+**N4 — dokumentasi rilis.** Branch `docs/javier/n4-release` sudah di-push
+(belum dibuat PR): README final, release notes v1.0.0, handoff. Tag `v1.0.0`
+belum dibuat.
 
 ## Status terakhir
 
-- CI tiga PR N3 hijau 4/4 (`48059104273`, `48075088013`, `48077667061`).
-- `TestSLAScanE2E_RantaiEskalasiOtomatisSampaiNotifikasi` lulus lokal
-  0,46 dtk; penerima eskalasi = assignee baru + supervisor + admin (dedupe).
-- README masih menyebut "fitur direncanakan"/"boilerplate" — harus
-  diperbarui sebelum rilis.
-- Belum ada tag rilis maupun GitHub Release.
-
-## Langkah berikutnya
-
-1. [ ] Regresi N4: `go test ./... -race -shuffle=on`; integrasi 2× di
-   `lapor_kampus_test`; gofmt/vet bersih.
-2. [ ] Perbarui README (fitur FR-01–FR-15, status rilis, seed, demo).
-3. [ ] Tulis `docs/RELEASE_NOTES_v1.0.0.md`.
-4. [ ] Rapikan komentar usang "tiga penerima" di `sla_scan_e2e_test.go`.
-5. [ ] PR rilis, 4/4 check hijau, merge.
-6. [ ] Tag `v1.0.0` + GitHub Release; verifikasi lalu hapus handoff ini.
+- N3 selesai: Javier `a258ed3` (PR #49), Pablo `ea7fed1` (PR #52),
+  Irshad `3c5840b` (PR #51); ketiganya 4/4 check hijau.
+- Fix #5 lokal: `go test ./...` lulus (app/service 24,6 dtk); integrasi
+  penuh 46,0 dtk dengan Mongo/Redis; `TestSLAScanE2E` dan endpoint eskalasi
+  lulus.
+- PR #51 sempat mengubah ekspektasi E2E menjadi 2 penerima; sekarang
+  dikembalikan ke 3 (agen + supervisor + admin) dan ditambah assert HTTP.
 
 ## Keputusan penting
 
+- `ticket.escalated` penerima = assignee SEBELUM reassignment (agen lama) +
+  seluruh supervisor aktif + admin; aktor dikecualikan. Kontrak §1
+  diklarifikasi.
 - Integration test wajib database berakhiran `_test` (guard F13b).
 - Role matrix memakai app parsial tanpa Mongo/Redis; demo memakai stack penuh.
 - Backoff outbox 6 percobaan total; eskalasi memakai `SELECT ... FOR UPDATE`.
-- Penerima `ticket.escalated` = assignee setelah reassignment + supervisor
-  aktif + admin; agen lama tidak lagi pemegang tiket.
+
+## Langkah berikutnya
+
+1. [ ] Verifikasi fix: integrasi 2x, demo, gofmt/vet; lalu PR + 4/4 check.
+2. [ ] Merge fix; isi Deploy di `CHANGELOG_FIXES.md` Fix #5.
+3. [ ] Rebase/merge branch N4; update release notes dengan Fix #5; PR 4/4.
+4. [ ] Tag `v1.0.0` + GitHub Release; verifikasi lalu hapus handoff ini.
 
 ## Jangan lakukan
 

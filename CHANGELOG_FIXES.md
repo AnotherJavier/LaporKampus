@@ -5,6 +5,22 @@ Pekerjaan yang masih berjalan ada di `handoffs/`; pengetahuan selesai ada di `do
 
 ---
 
+### Fix #5 — Eskalasi Menjatuhkan Agen Lama dari Penerima Notifikasi: Penerima Dihitung Setelah Reassignment
+
+| Field | Keterangan |
+|---|---|
+| Tanggal | 2026-12-08 |
+| File | `app/service/escalation.go`, `app/service/escalation_test.go`, `tests/integration/sla_scan_e2e_test.go`, `tests/integration/escalation_endpoint_test.go`, `docs/CONTRACTS_N1_EXTENDED.md` |
+| Masalah | Saat tiket `ASSIGNED` ke agen dieskalasi, `recipient_ids` pada outbox `ticket.escalated` hanya berisi supervisor dan admin. Agen yang pekerjaannya diambil alih tidak menerima notifikasi. Pada eskalasi manual oleh satu-satunya supervisor, daftar penerima bahkan bisa kosong karena aktor dikecualikan. |
+| Akar | `EscalationService.escalate` memanggil `escalationRecipients(ctx, updated, actorID)` setelah `UpdateOnEscalation`. `updated.AssigneeID` sudah berisi supervisor tujuan, sehingga kelompok "assignee" tidak lagi memuat agen lama. Unit test yang ada tidak menangkapnya karena fake `FindLeastLoadedSupervisor` mengembalikan `ErrNotFound` (tidak ada reassignment); test E2E sempat diubah ekspektasinya menjadi `[supervisor, admin]` sehingga bug tertutup. |
+| Fix | Penerima dihitung dari tiket **sebelum** reassignment (`ticket`), bukan `updated`. Supervisor tujuan tetap tercakup lewat `ActiveByRoles(supervisor)`. Ditambah unit test dengan supervisor nyata (assert `[agen, supervisor, admin]`), E2E dikembalikan ke 3 penerima/3 notifikasi, dan assert payload HTTP memastikan agen lama masuk serta aktor tidak. Kontrak §1 diklarifikasi: `assignee` = pemegang sebelum eskalasi. |
+| Verifikasi | Test RED sebelum fix: `penerima = [9 10 11], ingin [3 9 10 11]`. Setelah fix: unit `TestEscalationRecipientsSertakanAgenLamaSaatSupervisorMengambilAlih` PASS; `TestSLAScanE2E_RantaiEskalasiOtomatisSampaiNotifikasi` PASS dengan 3 task/3 notifikasi; `TestEscalateEndpoint_PermissionCooldownDanEfekAtomik` PASS dengan agen lama di payload. `go test ./...` lulus (app/service 24,6 dtk); integrasi penuh 46,0 dtk dengan Mongo/Redis. |
+| Pelajaran | Ekspektasi test yang diubah agar cocok dengan implementasi adalah sinyal bahaya, terutama saat spec/prompt eksplisit. Unit test dengan fake yang selalu "tidak ada supervisor" tidak pernah menguji jalur reassignment; paksa jalur nyata dengan supervisor dipilih. |
+| Log Keyword | `ticket.escalated`, `recipient_ids`, `escalationRecipients`, `updated`, `FindLeastLoadedSupervisor`, `sla_scan_e2e_test`, `Fix #5`, `handoffs/f13b-n3-release.md` |
+| Deploy | PENDING verifikasi — isi setelah PR merged dan 4/4 check hijau |
+
+---
+
 ### Fix #4 — Backoff 6 Jam Outbox Tidak Pernah Terpakai: Dead-Letter Terlalu Cepat di Percobaan ke-5
 
 | Field | Keterangan |
