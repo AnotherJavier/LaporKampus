@@ -23,7 +23,8 @@ func registerNotifications(api fiber.Router, deps Dependencies) {
 	}
 
 	requireAuth := middleware.RequireAuth(deps.JWT)
-	notifications := api.Group("/notifications", requireAuth)
+	readLimit := deps.RateLimiter.Policy(middleware.RateLimitNotification)
+	notifications := api.Group("/notifications", requireAuth, readLimit)
 	notifications.Get("", deps.Notification.List)
 	notifications.Get("/unread-count", deps.Notification.UnreadCount)
 	notifications.Post("/read-all", deps.Notification.MarkAllRead)

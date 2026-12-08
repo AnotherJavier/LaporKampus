@@ -17,6 +17,7 @@ import (
 	"github.com/vyerru/lapor-kampus/config"
 	"github.com/vyerru/lapor-kampus/database"
 	"github.com/vyerru/lapor-kampus/helper"
+	"github.com/vyerru/lapor-kampus/middleware"
 	"github.com/vyerru/lapor-kampus/route"
 )
 
@@ -117,7 +118,12 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 		return nil, nil
 	}
 
+	// Client Redis F13 terpisah dari Asynq. Pembuatannya lazy; Redis mati
+	// tidak menggagalkan startup dan limiter akan fail-open.
+	rateLimitRedis := config.NewRedisClient()
+
 	closeDeps := func() {
+		_ = rateLimitRedis.Close()
 		pool.Close()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -127,6 +133,9 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 	}
 
 	jwtManager := helper.NewJWTManager(jwtCfg.Secret, jwtCfg.Issuer, jwtCfg.AccessTTL)
+	rateLimiter := middleware.NewRateLimiter(
+		rateLimitRedis, jwtManager, logger, middleware.RateLimitConfigFromEnv(),
+	)
 	userRepo := repository.NewUserRepository(pool)
 	refreshRepo := repository.NewRefreshTokenRepository(pool)
 	jwtManager.SetTokenVersionChecker(userRepo)
@@ -201,6 +210,7 @@ func startAPI(ctx context.Context, logger *slog.Logger) (*fiber.App, func()) {
 		Dashboard:    dashboardService,
 		Notification: notificationService,
 		Escalation:   escalationService,
+		RateLimiter:  rateLimiter,
 		AppName:      config.GetEnv("APP_NAME", "LaporKampus"),
 		Env:          config.GetEnv("APP_ENV", "development"),
 		Version:      config.Version,
