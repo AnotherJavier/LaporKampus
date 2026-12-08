@@ -17,7 +17,7 @@ Pekerjaan yang masih berjalan ada di `handoffs/`; pengetahuan selesai ada di `do
 | Verifikasi | Unit: `go test ./app/service/` hijau, `TestOutboxRelayBackoffNaikSesuaiAttempts` lulus untuk 5 selang; `TestOutboxRelayPercobaanTerakhirMenjadiDeadLetter` lulus pada attempts=5. Integrasi: `go test -tags=integration ./tests/integration/` hijau (13,5 dtk), termasuk `TestOutboxRelayRepository_RescheduleMenaikkanAttemptsDanDeadLetter` (attempts 5→6). |
 | Pelajaran | Bila jumlah nilai backoff dan jumlah percobaan ditulis sebagai satu konstanta yang sama, selang terakhir tak pernah terpakai — bug ini lolos karena "5 percobaan" dan "5 nilai" tampak konsisten di dokumen. Saat menulis test backoff, assert jumlah nilai yang benar-benar dicapai percobaan yang berhasil (attempt < maxAttempt), bukan panjang array. |
 | Log Keyword | `outboxMaxAttempts`, `outboxBackoff`, `dead-letter`, `6 jam`, `reschedule`, `attempts`, `handoffs/post-merge-fr10-11.md` |
-| Deploy | PENDING verifikasi — menunggu PR merge dan CI hijau |
+| Deploy | ✅ LIVE 2026-12-08 — merge commit `a6d3477` (PR #44); 4/4 required check hijau di run `48044158687` |
 
 ---
 
@@ -33,7 +33,7 @@ Pekerjaan yang masih berjalan ada di `handoffs/`; pengetahuan selesai ada di `do
 | Verifikasi | Integrasi `TestEscalateEndpoint_DuaEskalasiParalelHanyaSatuBerhasil` (PostgreSQL lokal, tiket `URGENT`, 4 pemanggil dengan 2 token supervisor): log `200=1, 409_ESCALATION_COOLDOWN=3`; `COUNT(*) ticket_escalations = 1`; `due_at` tidak berubah. Uji unit eskalasi (16 test) dan seluruh suite integrasi hijau. |
 | Pelajaran | Lock optimistis pada UPDATE hanya melindungi perubahan nilai; untuk aturan berbasis *riwayat* (cooldown, dedupe) yang dibaca sebelum menulis, sumber kebenaran harus dikunci lebih dulu. Baca-lalu-tulis tanpa lock adalah race yang tampak benar di test serial — uji paralel dengan beberapa goroutine + barrier start wajib ada. |
 | Log Keyword | `escalate`, `FOR UPDATE`, `FindByForUpdate`, `LastEscalationAt`, `ESCALATION_COOLDOWN`, `ticket_escalations`, `UpdateOnEscalation`, `handoffs/post-merge-fr10-11.md` |
-| Deploy | PENDING verifikasi — menunggu PR merge dan CI hijau |
+| Deploy | ✅ LIVE 2026-12-08 — merge commit `a6d3477` (PR #44); 4/4 required check hijau di run `48044158687` |
 
 ---
 
