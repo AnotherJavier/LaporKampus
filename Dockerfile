@@ -21,7 +21,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
     -o /out/lapor-kampus .
 
 # ── Runtime ─────────────────────────────────────────────────────────────────
-FROM alpine:3.24
+FROM alpine:3.25
 
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S app \
